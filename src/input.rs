@@ -121,6 +121,8 @@ pub mod key {
     pub const I: u16 = 23;
     pub const O: u16 = 24;
     pub const P: u16 = 25;
+    pub const LEFT_BRACKET: u16 = 26;
+    pub const RIGHT_BRACKET: u16 = 27;
     pub const ENTER: u16 = 28;
     pub const CTRL_LEFT: u16 = 29;
     pub const A: u16 = 30;
@@ -132,6 +134,9 @@ pub mod key {
     pub const J: u16 = 36;
     pub const K: u16 = 37;
     pub const L: u16 = 38;
+    pub const SEMICOLON: u16 = 39;
+    pub const APOSTROPHE: u16 = 40;
+    pub const GRAVE: u16 = 41;
     pub const SHIFT_LEFT: u16 = 42;
     pub const BACKSLASH: u16 = 43;
     pub const Z: u16 = 44;
@@ -145,6 +150,7 @@ pub mod key {
     pub const DOT: u16 = 52;
     pub const SLASH: u16 = 53;
     pub const SHIFT_RIGHT: u16 = 54;
+    pub const KP_MULTIPLY: u16 = 55;
     pub const ALT_LEFT: u16 = 56;
     pub const SPACE: u16 = 57;
     pub const CAPS_LOCK: u16 = 58;
@@ -160,9 +166,24 @@ pub mod key {
     pub const F10: u16 = 68;
     pub const NUM_LOCK: u16 = 69;
     pub const SCROLL_LOCK: u16 = 70;
+    pub const KP_7: u16 = 71;
+    pub const KP_8: u16 = 72;
+    pub const KP_9: u16 = 73;
+    pub const KP_MINUS: u16 = 74;
+    pub const KP_4: u16 = 75;
+    pub const KP_5: u16 = 76;
+    pub const KP_6: u16 = 77;
+    pub const KP_PLUS: u16 = 78;
+    pub const KP_1: u16 = 79;
+    pub const KP_2: u16 = 80;
+    pub const KP_3: u16 = 81;
+    pub const KP_0: u16 = 82;
+    pub const KP_DOT: u16 = 83;
     pub const F11: u16 = 87;
     pub const F12: u16 = 88;
+    pub const KP_ENTER: u16 = 96;
     pub const CTRL_RIGHT: u16 = 97;
+    pub const KP_SLASH: u16 = 98;
     pub const ALT_RIGHT: u16 = 100;
     pub const HOME: u16 = 102;
     pub const UP: u16 = 103;
@@ -472,8 +493,9 @@ impl EventQueue {
 /// Map an evdev key code to a US-layout ASCII byte.
 ///
 /// Returns `None` for non-printable keys such as arrows and function keys.
-/// Control keys are returned as bytes (`\n`, BS, TAB, ESC) so a text grid can
-/// consume them directly. CTRL/ALT are left to the caller.
+/// Control keys are returned as bytes (CR, DEL, TAB, ESC) so a terminal line
+/// discipline can apply `ICRNL` in canonical mode while raw readers receive CR
+/// directly. CTRL/ALT are left to the caller.
 pub const fn ascii(code: u16, modifiers: Modifiers) -> Option<u8> {
     let shifted = modifiers.contains(Modifiers::SHIFT) ^ modifiers.contains(Modifiers::CAPS);
     let shift = modifiers.contains(Modifiers::SHIFT);
@@ -488,18 +510,134 @@ pub const fn ascii(code: u16, modifiers: Modifiers) -> Option<u8> {
         } else {
             b'1' + (code - key::DIGIT_1) as u8
         }),
+        key::LEFT_BRACKET => Some(if shift { b'{' } else { b'[' }),
+        key::RIGHT_BRACKET => Some(if shift { b'}' } else { b']' }),
+        key::SEMICOLON => Some(if shift { b':' } else { b';' }),
+        key::APOSTROPHE => Some(if shift { b'"' } else { b'\'' }),
+        key::GRAVE => Some(if shift { b'~' } else { b'`' }),
         key::MINUS => Some(if shift { b'_' } else { b'-' }),
         key::EQUAL => Some(if shift { b'+' } else { b'=' }),
         key::BACKSLASH => Some(if shift { b'|' } else { b'\\' }),
         key::COMMA => Some(if shift { b'<' } else { b',' }),
         key::DOT => Some(if shift { b'>' } else { b'.' }),
         key::SLASH => Some(if shift { b'?' } else { b'/' }),
+        key::KP_MULTIPLY => Some(b'*'),
+        key::KP_MINUS => Some(b'-'),
+        key::KP_PLUS => Some(b'+'),
+        key::KP_SLASH => Some(b'/'),
+        key::KP_0 => Some(b'0'),
+        key::KP_1 => Some(b'1'),
+        key::KP_2 => Some(b'2'),
+        key::KP_3 => Some(b'3'),
+        key::KP_4 => Some(b'4'),
+        key::KP_5 => Some(b'5'),
+        key::KP_6 => Some(b'6'),
+        key::KP_7 => Some(b'7'),
+        key::KP_8 => Some(b'8'),
+        key::KP_9 => Some(b'9'),
+        key::KP_DOT => Some(b'.'),
+        key::KP_ENTER => Some(b'\r'),
         key::SPACE => Some(b' '),
-        key::ENTER => Some(b'\n'),
-        key::BACKSPACE => Some(0x08),
+        key::ENTER => Some(b'\r'),
+        key::BACKSPACE => Some(0x7f),
         key::TAB => Some(b'\t'),
         key::ESC => Some(0x1b),
         _ => None,
+    }
+}
+
+/// Maximum bytes emitted for one key press on the console input queue.
+pub const KEY_SEQUENCE_MAX: usize = 8;
+
+/// Bytes queued for the foreground terminal reader by one key event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeySequence {
+    bytes: [u8; KEY_SEQUENCE_MAX],
+    len: usize,
+}
+
+impl KeySequence {
+    /// Build a one-byte sequence.
+    pub const fn single(byte: u8) -> Self {
+        let mut bytes = [0; KEY_SEQUENCE_MAX];
+        bytes[0] = byte;
+        Self { bytes, len: 1 }
+    }
+
+    /// Copy a short byte slice into a sequence.
+    pub const fn from_bytes(source: &[u8]) -> Self {
+        let mut bytes = [0; KEY_SEQUENCE_MAX];
+        let mut index = 0;
+        while index < source.len() && index < KEY_SEQUENCE_MAX {
+            bytes[index] = source[index];
+            index += 1;
+        }
+        Self { bytes, len: index }
+    }
+
+    /// Borrow the translated bytes.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
+fn control_byte(code: u16, modifiers: Modifiers) -> Option<u8> {
+    let base = ascii(code, Modifiers(modifiers.0 & !Modifiers::CTRL.0))?;
+    match base {
+        b'a'..=b'z'
+        | b'A'..=b'Z'
+        | b'@'
+        | b'['
+        | b'\\'
+        | b']'
+        | b'^'
+        | b'_'
+        | b'{'
+        | b'|'
+        | b'}'
+        | b'~'
+        | b' ' => Some(base & 0x1f),
+        _ => None,
+    }
+}
+
+/// Map an evdev key code to the bytes a console terminal reader expects.
+///
+/// Enter and keypad Enter produce CR so canonical mode can apply `ICRNL`
+/// while raw readers receive CR directly. Cursor, navigation and function keys
+/// produce xterm-style escape sequences. Returns `None` for unmapped keys.
+pub fn terminal_key(code: u16, modifiers: Modifiers) -> Option<KeySequence> {
+    if modifiers.contains(Modifiers::CTRL)
+        && let Some(byte) = control_byte(code, modifiers)
+    {
+        return Some(KeySequence::single(byte));
+    }
+    let shifted = modifiers.contains(Modifiers::SHIFT);
+    match code {
+        key::LEFT => Some(KeySequence::from_bytes(b"\x1b[D")),
+        key::RIGHT => Some(KeySequence::from_bytes(b"\x1b[C")),
+        key::UP => Some(KeySequence::from_bytes(b"\x1b[A")),
+        key::DOWN => Some(KeySequence::from_bytes(b"\x1b[B")),
+        key::HOME => Some(KeySequence::from_bytes(b"\x1b[H")),
+        key::END => Some(KeySequence::from_bytes(b"\x1b[F")),
+        key::PAGE_UP => Some(KeySequence::from_bytes(b"\x1b[5~")),
+        key::PAGE_DOWN => Some(KeySequence::from_bytes(b"\x1b[6~")),
+        key::INSERT => Some(KeySequence::from_bytes(b"\x1b[2~")),
+        key::DELETE => Some(KeySequence::from_bytes(b"\x1b[3~")),
+        key::TAB if shifted => Some(KeySequence::from_bytes(b"\x1b[Z")),
+        key::F1 => Some(KeySequence::from_bytes(b"\x1bOP")),
+        key::F2 => Some(KeySequence::from_bytes(b"\x1bOQ")),
+        key::F3 => Some(KeySequence::from_bytes(b"\x1bOR")),
+        key::F4 => Some(KeySequence::from_bytes(b"\x1bOS")),
+        key::F5 => Some(KeySequence::from_bytes(b"\x1b[15~")),
+        key::F6 => Some(KeySequence::from_bytes(b"\x1b[17~")),
+        key::F7 => Some(KeySequence::from_bytes(b"\x1b[18~")),
+        key::F8 => Some(KeySequence::from_bytes(b"\x1b[19~")),
+        key::F9 => Some(KeySequence::from_bytes(b"\x1b[20~")),
+        key::F10 => Some(KeySequence::from_bytes(b"\x1b[21~")),
+        key::F11 => Some(KeySequence::from_bytes(b"\x1b[23~")),
+        key::F12 => Some(KeySequence::from_bytes(b"\x1b[24~")),
+        _ => ascii(code, modifiers).map(KeySequence::single),
     }
 }
 

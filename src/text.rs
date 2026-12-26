@@ -7,12 +7,21 @@
 //!
 //! Supported ANSI subset (ESC = `0x1b`):
 //!
-//! - `ESC[2J` clear the screen (cursor is not moved);
-//! - `ESC[H` / `ESC[f` cursor home;
-//! - `ESC[r;cH` cursor position, 1-based and clamped to the grid;
+//! - `ESC[2J`/`ESC[3J` clear the screen, `ESC[0J`/`ESC[J` erase from the
+//!   cursor to the end of the screen and `ESC[1J` from the start;
+//! - `ESC[H` / `ESC[f` cursor home and `ESC[r;cH` cursor position (clamped);
+//! - `ESC[A`..`ESC[D` cursor movement, `ESC[E`/`ESC[F` next/previous line,
+//!   `ESC[G` column and `ESC[d` row;
 //! - `ESC[K` erase from the cursor to the end of the line (`0K` default);
 //!   `1K` erases from the start of the line and `2K` the whole line;
-//! - SGR sequences ending in `m` and unknown final bytes are consumed.
+//! - `ESC[?25l`/`ESC[?25h` hide/show the cursor;
+//! - `ESC 7`/`ESC 8` save/restore the cursor;
+//! - OSC/DCS/APC/PM strings (`ESC ]`, `ESC P`, `ESC ^`, `ESC _`) are
+//!   consumed through BEL or ST, as are SGR sequences and unknown finals.
+//!
+//! Printable UTF-8 is decoded and transliterated to the ASCII font where a
+//! glyph exists (Latin-1 accents, arrows, bullets, dashes and quotes);
+//! unsupported code points become [`FALLBACK_CHAR`].
 //!
 //! The parser state, parameter buffer and pending wrap flag survive split
 //! writes: a sequence may be delivered one byte at a time.
@@ -48,6 +57,8 @@ enum ParserState {
     Ground,
     Escape,
     Csi,
+    String,
+    StringEscape,
 }
 
 /// A bounded, allocation-free character grid.
@@ -66,6 +77,11 @@ pub struct TextGrid {
     state: ParserState,
     params: [u16; 2],
     param_index: usize,
+    private: bool,
+    saved_col: u32,
+    saved_row: u32,
+    utf8_remaining: u8,
+    utf8_codepoint: u32,
 }
 
 impl TextGrid {
@@ -94,6 +110,11 @@ impl TextGrid {
             state: ParserState::Ground,
             params: [0; 2],
             param_index: 0,
+            private: false,
+            saved_col: 0,
+            saved_row: 0,
+            utf8_remaining: 0,
+            utf8_codepoint: 0,
         })
     }
 
@@ -163,6 +184,8 @@ impl TextGrid {
             ParserState::Ground => self.ground(byte),
             ParserState::Escape => self.escape(byte),
             ParserState::Csi => self.csi(byte),
+            ParserState::String => self.string(byte),
+            ParserState::StringEscape => self.string_escape(byte),
         }
     }
 
@@ -260,6 +283,19 @@ impl TextGrid {
     }
 
     fn ground(&mut self, byte: u8) {
+        if self.utf8_remaining != 0 {
+            if byte & 0xC0 == 0x80 {
+                self.utf8_codepoint = (self.utf8_codepoint << 6) | u32::from(byte & 0x3F);
+                self.utf8_remaining -= 1;
+                if self.utf8_remaining == 0 {
+                    let mapped = unicode_to_ascii(self.utf8_codepoint).unwrap_or(FALLBACK_CHAR);
+                    self.put_printable(mapped);
+                }
+                return;
+            }
+            self.utf8_remaining = 0;
+            self.put_printable(FALLBACK_CHAR);
+        }
         match byte {
             0x08 => {
                 self.cursor_col = self.cursor_col.saturating_sub(1);
@@ -279,8 +315,20 @@ impl TextGrid {
                 self.reset_params();
             }
             0x20..=0x7E => self.put_printable(byte),
-            0x7F..=0xFF => self.put_printable(FALLBACK_CHAR),
-            _ => {}
+            0xC2..=0xDF => {
+                self.utf8_codepoint = u32::from(byte & 0x1F);
+                self.utf8_remaining = 1;
+            }
+            0xE0..=0xEF => {
+                self.utf8_codepoint = u32::from(byte & 0x0F);
+                self.utf8_remaining = 2;
+            }
+            0xF0..=0xF4 => {
+                self.utf8_codepoint = u32::from(byte & 0x07);
+                self.utf8_remaining = 3;
+            }
+            0x00..=0x07 | 0x0B | 0x0C | 0x0E..=0x1A | 0x1C..=0x1F => {}
+            _ => self.put_printable(FALLBACK_CHAR),
         }
     }
 
@@ -336,6 +384,7 @@ impl TextGrid {
     fn reset_params(&mut self) {
         self.params = [0; 2];
         self.param_index = 0;
+        self.private = false;
     }
 
     fn escape(&mut self, byte: u8) {
@@ -344,8 +393,51 @@ impl TextGrid {
                 self.state = ParserState::Csi;
                 self.reset_params();
             }
+            b']' | b'P' | b'^' | b'_' => {
+                self.state = ParserState::String;
+            }
+            b'7' => {
+                self.saved_col = self.cursor_col;
+                self.saved_row = self.cursor_row;
+                self.state = ParserState::Ground;
+            }
+            b'8' => {
+                self.set_cursor(self.saved_col, self.saved_row);
+                self.state = ParserState::Ground;
+            }
+            b'M' => {
+                self.cursor_row = self.cursor_row.saturating_sub(1);
+                self.pending_wrap = false;
+                self.state = ParserState::Ground;
+            }
+            b'D' => {
+                self.line_feed();
+                self.state = ParserState::Ground;
+            }
+            b'E' => {
+                self.cursor_col = 0;
+                self.line_feed();
+                self.state = ParserState::Ground;
+            }
+            b'\\' => self.state = ParserState::Ground,
             0x1B => {}
             _ => self.state = ParserState::Ground,
+        }
+    }
+
+    fn string(&mut self, byte: u8) {
+        if byte == 0x07 {
+            self.state = ParserState::Ground;
+        } else if byte == 0x1B {
+            self.state = ParserState::StringEscape;
+        }
+    }
+
+    fn string_escape(&mut self, byte: u8) {
+        if byte == b'\\' {
+            self.state = ParserState::Ground;
+        } else if byte != 0x1B {
+            self.state = ParserState::String;
         }
     }
 
@@ -365,6 +457,11 @@ impl TextGrid {
                     self.param_index += 1;
                 }
             }
+            b'?' | b'>' | b'<' | b'!' | b'=' => {
+                if self.param_index == 0 && self.params == [0; 2] {
+                    self.private = true;
+                }
+            }
             0x40..=0x7E => {
                 self.apply_csi(byte);
                 self.state = ParserState::Ground;
@@ -376,17 +473,40 @@ impl TextGrid {
     fn apply_csi(&mut self, final_byte: u8) {
         let first = self.params[0];
         let second = self.params[1];
-        match final_byte {
-            b'J' => {
-                if first == 2 {
-                    self.clear();
-                }
+        if self.private {
+            match (final_byte, first) {
+                (b'l', 25) => self.cursor_visible = false,
+                (b'h', 25) => self.cursor_visible = true,
+                _ => {}
             }
+            return;
+        }
+        let count = u32::from(first.max(1));
+        match final_byte {
+            b'J' => match first {
+                0 => self.erase_to_end_of_screen(),
+                1 => self.erase_from_start_of_screen(),
+                _ => self.clear(),
+            },
             b'H' | b'f' => {
-                let row = u32::from(first.saturating_sub(1));
-                let column = u32::from(second.saturating_sub(1));
+                let row = u32::from(first.max(1) - 1);
+                let column = u32::from(second.max(1) - 1);
                 self.set_cursor(column, row);
             }
+            b'A' => self.cursor_up(count),
+            b'B' => self.cursor_down(count),
+            b'C' => self.cursor_col = (self.cursor_col.saturating_add(count)).min(self.columns - 1),
+            b'D' => self.cursor_col = self.cursor_col.saturating_sub(count),
+            b'E' => {
+                self.cursor_down(count);
+                self.cursor_col = 0;
+            }
+            b'F' => {
+                self.cursor_up(count);
+                self.cursor_col = 0;
+            }
+            b'G' => self.cursor_col = u32::from(first.max(1) - 1).min(self.columns - 1),
+            b'd' => self.cursor_row = u32::from(first.max(1) - 1).min(self.rows - 1),
             b'K' => match first {
                 1 => self.erase_from_start(),
                 2 => self.erase_line(),
@@ -395,6 +515,64 @@ impl TextGrid {
             b'm' => {}
             _ => {}
         }
+        self.pending_wrap = false;
+    }
+
+    fn cursor_up(&mut self, count: u32) {
+        self.cursor_row = self.cursor_row.saturating_sub(count);
+    }
+
+    fn cursor_down(&mut self, count: u32) {
+        self.cursor_row = self.cursor_row.saturating_add(count).min(self.rows - 1);
+    }
+
+    fn erase_to_end_of_screen(&mut self) {
+        let start = self.index(self.cursor_col, self.cursor_row);
+        let active = self.active_len();
+        self.cells[start..active].fill(b' ');
+        self.pending_wrap = false;
+    }
+
+    fn erase_from_start_of_screen(&mut self) {
+        let end = self.index(self.cursor_col, self.cursor_row) + 1;
+        self.cells[..end].fill(b' ');
+        self.pending_wrap = false;
+    }
+}
+
+/// Transliterate common printable Unicode code points to the ASCII font.
+fn unicode_to_ascii(code: u32) -> Option<u8> {
+    match code {
+        0x2190 | 0x25C0 => Some(b'<'),
+        0x2191 | 0x25B2 => Some(b'^'),
+        0x2192 | 0x25B6 => Some(b'>'),
+        0x2193 | 0x25BC => Some(b'v'),
+        0x2022 | 0x00B7 | 0x2219 => Some(b'*'),
+        0x2026 => Some(b'.'),
+        0x2013 | 0x2014 => Some(b'-'),
+        0x2018 | 0x2019 => Some(b'\''),
+        0x201C | 0x201D => Some(b'"'),
+        0x00A0 => Some(b' '),
+        0x00DF => Some(b's'),
+        0x00C0..=0x00C5 => Some(b'A'),
+        0x00C7 => Some(b'C'),
+        0x00C8..=0x00CB => Some(b'E'),
+        0x00CC..=0x00CF => Some(b'I'),
+        0x00D1 => Some(b'N'),
+        0x00D2..=0x00D6 | 0x00D8 => Some(b'O'),
+        0x00D9..=0x00DC => Some(b'U'),
+        0x00DD => Some(b'Y'),
+        0x00E0..=0x00E5 => Some(b'a'),
+        0x00E7 => Some(b'c'),
+        0x00E8..=0x00EB => Some(b'e'),
+        0x00EC..=0x00EF => Some(b'i'),
+        0x00F1 => Some(b'n'),
+        0x00F2..=0x00F6 | 0x00F8 => Some(b'o'),
+        0x00F9..=0x00FC => Some(b'u'),
+        0x00FD | 0x00FF => Some(b'y'),
+        0x20AC => Some(b'E'),
+        0x00..=0x7F => Some(code as u8),
+        _ => None,
     }
 }
 

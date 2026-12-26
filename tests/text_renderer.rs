@@ -181,3 +181,52 @@ fn geometry_is_capped() {
     assert_eq!(grid.cell(0, MAX_ROWS), None);
     assert_eq!(grid.row_cells(MAX_ROWS), None);
 }
+
+#[test]
+fn utf8_transliterates_tui_symbols_and_accents() {
+    let mut grid = TextGrid::new(32, 2).unwrap();
+    grid.print("Espa\u{f1}ol Fran\u{e7}ais \u{2190}\u{2193}\u{2191}\u{2192} \u{2022}");
+    assert_eq!(row(&grid, 0), b"Espanol Francais <v^> *         ");
+
+    // A UTF-8 code point may be split across separate writes.
+    let mut split = TextGrid::new(8, 1).unwrap();
+    split.write_bytes(&[0xE2]);
+    split.write_bytes(&[0x86]);
+    split.write_bytes(&[0x92]);
+    assert_eq!(split.cell(0, 0), Some(b'>'));
+    assert_eq!(split.cursor(), (1, 0));
+
+    // Unknown code points still fall back to '?'.
+    let mut unknown = TextGrid::new(8, 1).unwrap();
+    unknown.print("\u{1F600}");
+    assert_eq!(unknown.cell(0, 0), Some(FALLBACK_CHAR));
+}
+
+#[test]
+fn ansi_osc_cursor_movement_and_erase_display() {
+    let mut grid = TextGrid::new(16, 4).unwrap();
+    grid.print("line1\nline2\nline3");
+    assert_eq!(grid.cursor(), (5, 2));
+    grid.print("\x1b[2A\x1b[J");
+    assert_eq!(grid.cursor(), (5, 0));
+    assert_eq!(row(&grid, 0), b"line1           ");
+    assert!(row(&grid, 1).iter().all(|&cell| cell == b' '));
+    assert!(row(&grid, 2).iter().all(|&cell| cell == b' '));
+
+    // OSC queries are consumed instead of printed.
+    grid.print("\x1b]11;?\x07X");
+    assert_eq!(grid.cell(5, 0), Some(b'X'));
+
+    // ESC M (reverse index) moves the cursor up one row in place.
+    grid.print("\x1b[2;3H\x1bM");
+    assert_eq!(grid.cursor(), (2, 0));
+
+    // Private cursor show/hide and horizontal/vertical positioning.
+    grid.print("\x1b[?25l");
+    assert!(!grid.cursor_visible());
+    grid.print("\x1b[?25h\x1b[3G\x1b[2d");
+    assert!(grid.cursor_visible());
+    assert_eq!(grid.cursor(), (2, 1));
+    grid.print("\x1b[2K");
+    assert_eq!(row(&grid, 1), b"                ");
+}

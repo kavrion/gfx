@@ -77,7 +77,7 @@ los de integración en `tests/`.
 | `src/drm/mock.rs` | `MockDrm`: modo 1024x768@60, tablas de handles/fbs, scanout, contadores y helpers de host |
 | `src/drm/mock/device.rs` | Implementación de `DrmDevice` para `MockDrm` con validación de SETCRTC, flip, `ADDFB2` XRGB8888/ARGB8888, `DRM_CAP_PRIME=0` y errores errno |
 | `src/drm/uapi/tests.rs` y `src/drm/mock/tests.rs` | Layout ABI, números ioctl y comportamiento del mock |
-| `src/input.rs` | `InputEvent`, `EventType`, `key`, `Modifiers`, `EventQueue` (256), `EventRecord`, `ascii`, `key_action` |
+| `src/input.rs` | `InputEvent`, `EventType`, `key`, `Modifiers`, `EventQueue` (256), `EventRecord`, `ascii`, `KeySequence`, `terminal_key`, `key_action` |
 | `src/compositor/mod.rs` | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, reexports de widgets y `draw_text` |
 | `src/compositor/surface.rs` | `Surface`: píxeles, `fill_rect`, `blit` opaco, `resize`, `copy_to_stride` |
 | `src/compositor/window.rs` | `Window`, `WindowStyle`, `client_rect`, constantes de borde/título |
@@ -88,7 +88,7 @@ los de integración en `tests/`.
 | `src/compositor/tests.rs` | Tests de z-order, clipping, move/resize, damage y decoraciones |
 | `tests/text_renderer.rs` | Fuente, controles, ANSI, secuencias partidas, topes de geometría |
 | `tests/fb_surface.rs` | Glifos con padding y ambos formatos, cursor, scroll de banda, rechazos |
-| `tests/input_queue.rs` | Capacidad/overflow, lotes SYN, modifiers, `who`/timestamp y keymap ASCII/flechas |
+| `tests/input_queue.rs` | Capacidad/overflow, lotes SYN, modifiers, `who`/timestamp, keymap ASCII y secuencias de terminal (CR/DEL, flechas/edición, Ctrl, teclado numérico) |
 | `tests/compositor.rs` | Pantalla→dumb con pitch, widgets en surfaces, damage y determinismo |
 | `README.md` | Índice del repositorio y enlaces a `docs/` |
 | `docs/README.md` | Índice y estado |
