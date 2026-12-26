@@ -33,8 +33,10 @@ Implementado:
 - `InputEvent`, `EventType`, subconjunto de key codes y `Modifiers`;
 - `EventQueue` acotada (256), `EventRecord` con `who`, `push`/`pop`/`read` por
   lotes, overflow con `SYN_DROPPED` sintético y tracking de Shift/Ctrl/Alt/Caps;
-- `ascii` y `key_action`: keymap US para letras/dígitos/símbolos, Enter,
-  Backspace, Tab, Escape, flechas y edición;
+- `ascii`, `terminal_key` y `key_action`: keymap US para letras/dígitos/símbolos,
+  teclado numérico, CR para Enter/Enter numérico, DEL para Backspace, bytes de
+  control con Ctrl y secuencias xterm para flechas, Home/End, Inicio/Fin,
+  PgUp/PgDn, Insert/Delete, Backtab y F1-F12;
 - `Compositor` con `Surface` de pantalla, ventanas decoradas, z-order,
   raise/focus/visibilidad, move/resize, damage por ventana y por pantalla y
   `render` que solo redibuja rectángulos sucios;

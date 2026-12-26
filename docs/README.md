@@ -110,7 +110,7 @@ El README raíz es un índice breve. El contenido que alojaba está en:
 | `rect` | [`rect.rs`](../src/rect.rs) | Rectángulos enteros con intersección, unión y contains | `Rect` | 4 |
 | `damage` | [`damage.rs`](../src/damage.rs) | Coalescencia de rectángulos sucios y snapshot por frame | `DamageTracker`, `DamageList`, `MAX_DAMAGE_RECTS` | 4 |
 | `drm` | [`drm.rs`](../src/drm.rs) + [`drm/`](../src/drm/) | Números ioctl x86_64, structs `repr(C)` (núcleo en `uapi.rs`, ampliaciones en `uapi/extended.rs`), contrato de dispositivo y mock de dumb scanout | `DrmDevice`, `MockDrm`, `DrmError`, `DumbBuffer`, `KmsMode`, `PageFlip`, `DrmMode*`, `DrmModeAtomic`, `DrmModeGetPlane`/`SetPlane`, `DrmModeGetProperty`/`GetBlob`, `DrmEventVblank`, `DRM_IOCTL_*` | 36 |
-| `input` | [`input.rs`](../src/input.rs) | Eventos evdev, tipos, key codes, modifiers, cola acotada con batching y keymap US | `InputEvent`, `EventType`, `EventQueue`, `EventRecord`, `key`, `Modifiers`, `ascii`, `key_action`, `KeyAction` | 3 + 7 integración |
+| `input` | [`input.rs`](../src/input.rs) | Eventos evdev, tipos, key codes, modifiers, cola acotada con batching, keymap US y secuencias de terminal | `InputEvent`, `EventType`, `EventQueue`, `EventRecord`, `key`, `Modifiers`, `ascii`, `KeySequence`, `terminal_key`, `key_action`, `KeyAction` | 3 + 8 integración |
 | `compositor` | [`compositor/`](../src/compositor/) | Surfaces, ventanas decoradas z-order, damage parcial, texto, terminal, editor y monitor | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, `Terminal`, `Editor`, `Monitor`, `draw_text` | 29 |
 
 Unitarios: **81**. Integración: **25** (`tests/text_renderer.rs` 9 +
@@ -263,7 +263,7 @@ bash repos/kernel-tests/qemu/matrix-smoke.sh
 
 | Comprobación | Qué valida | Relación con este crate |
 |---|---|---|
-| `cargo xtask screenshot` | Bandas RGB/W por píxeles sobre el framebuffer de QEMU | Valida la ruta de framebuffer del kernel/GOP, no el compositor de `kernel-gfx` |
+| `cargo xtask screenshot` | Consola monocroma con texto por píxeles sobre el framebuffer de QEMU | Valida la ruta de framebuffer del kernel/GOP, no el compositor de `kernel-gfx` |
 | `boot-smoke.sh` | Arranque, framebuffer y consola | Comprueba que el framebuffer de arranque está disponible |
 | `matrix-smoke.sh` | Matriz completa, incluido screenshot | Orquesta el arranque y la comprobación de píxeles |
 
@@ -306,10 +306,10 @@ Límites actuales:
   en una unión grande.
 - `PixelFormat` se duplica respecto a `kernel-boot` y no se convierte.
 - `FbSurface` solo soporta `bpp = 4` y `Rgb`/`Bgr`.
-- Fuente fija 8x16 y solo ASCII; sin UTF-8, glyphs anchos, selección de fuente,
+- Fuente fija 8x16; UTF-8 común se translitera a ASCII; sin glyphs anchos, selección de fuente,
   escalado, negrita/cursiva, parpadeo ni estilos SGR.
-- ANSI limitado: sin regiones de scroll, OSC/DCS, alternate screen ni
-  secuencias privadas con efecto.
+- ANSI limitado: sin regiones de scroll, alternate screen ni secuencias
+  privadas con efecto (OSC/DCS se consumen, SGR se ignora).
 - La consola aún no está conectada a `kernel-boot`/`kernel`.
 - Sin benchmarks; los objetivos de 60 FPS en 1080p son de diseño, no medidos.
 

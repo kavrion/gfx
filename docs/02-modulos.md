@@ -13,7 +13,7 @@ Detalle canónico: [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-frameb
 | `rect` | intersección/unión/contains |
 | `damage` | coalescencia de rectángulos sucios |
 | `drm` | números ioctl x86_64, structs `repr(C)`, trait `DrmDevice` y `MockDrm` con scanout de dumb buffers |
-| `input` | `InputEvent` (24 B), `EventType`, key codes, modifiers, `EventQueue` de 256, keymap ASCII/acciones |
+| `input` | `InputEvent` (24 B), `EventType`, key codes, modifiers, `EventQueue` de 256, keymap ASCII, `terminal_key`/`KeySequence` y acciones |
 | `compositor` | `Surface`, `Window` decorada y `Compositor` z-order con damage; `Terminal`, `Editor`, `Monitor` y `draw_text` |
 
 `drm` se organiza en `src/drm.rs` (trait, errores, límites y tipos de alto

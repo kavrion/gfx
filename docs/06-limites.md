@@ -5,18 +5,20 @@ Detalle canónico: [`tecnica/06-rendimiento-tests-limites.md`](tecnica/06-rendim
 
 - `TextGrid`: `MAX_COLS = 512`, `MAX_ROWS = 64`, 32 KiB de celdas estáticas
   (`u8` por celda); sin asignación dinámica. Pensado para vivir en un `static`.
-- Celda de 8x16 píxeles; el grid almacena bytes, no UTF-8.
-- ASCII imprimible 0x20..=0x7E; cualquier otro byte imprimible (0x7F..=0xFF) se
-  guarda como `?` y usa el glifo de respaldo.
-- ANSI: `ESC[2J`, `ESC[H`/`ESC[f`, `ESC[r;cH` (1-based, clamp), `ESC[K`
-  (`0K`, `1K`, `2K`); SGR `m` y secuencias desconocidas se consumen. El parser
-  conserva estado entre escrituras partidas.
+- Celda de 8x16 píxeles; el grid almacena ASCII y decodifica UTF-8 para
+  transliterar acentos, flechas, viñetas, guiones y comillas al glifo ASCII.
+  Cualquier byte/code point no soportado se guarda como `?`.
+- ANSI: `ESC[2J`/`ESC[J`/`ESC[1J`, `ESC[H`/`ESC[f`, `ESC[r;cH` (1-based,
+  clamp), `ESC[A/B/C/D/E/F/G/d`, `ESC[K` (`0K`, `1K`, `2K`), cursor
+  `?25h`/`?25l`, `ESC 7`/`ESC 8`, OSC/DCS/APC/PM consumidos hasta BEL/ST;
+  SGR `m` y secuencias desconocidas se consumen. El parser conserva estado
+  entre escrituras partidas.
 - Wrap diferido en la última columna, scroll de una línea al llegar al fondo,
   TAB a paradas de 8 columnas y BS sin borrar.
 - `FbSurface::scroll_up` copia solo la banda visible con `copy_within`;
   respeta `stride` y no toca padding ni filas fuera de la banda.
-- No hay UTF-8, glyphs anchos, selección de fuente, escalado, parpadeo de
-  cursor, regiones de scroll ni redibujado parcial de celdas todavía.
+- Sin glyphs anchos, selección de fuente, escalado, parpadeo de cursor,
+  regiones de scroll ni alternate screen todavía.
 
 Límites del compositor (F4.3 core):
 
