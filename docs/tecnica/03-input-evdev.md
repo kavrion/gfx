@@ -1,16 +1,26 @@
 # 7. Entrada
 
+> **Actualización 2026-12-29:** `kernel-gfx::input` expone el modelo neutral
+> (`EventType` semántico, `InputEvent` sin layout Linux, códigos internos
+> hardware, `EventQueue`, `Modifiers`, keymap/terminal); la uAPI evdev Linux
+> (`struct input_event` de 24 B, `EVIOC*`, `EV_*`, `SYN_*`, `KEY_*`, codecs y
+> conversiones) vive en `repos/abi-linux/src/dispatch/io/input/`. El servicio
+> neutral (`InputDeviceOps`/`InputEventCodec`/`InputIoctlHook`) está en
+> `kernel-services/src/input/`; los drivers HID/virtio/PS2 emiten
+> `InputEvent` neutral.
+
 Parte de la [documentación técnica](../tecnica.md) de kernel-gfx.
 
 ## 7.1 Tipos evdev
 
-- `InputEvent` replica `struct input_event` (24 B, `type_` en offset 16,
-  `sec`/`usec` en 0/8). `InputEvent::raw` acepta un `type_` sin validar;
-  `InputEvent::new` usa `EventType`.
-- `EventType`: `Syn`, `Key`, `Rel`, `Abs`, `Msc`, `Sw`, `Led`; `from_u16`
-  devuelve `None` para tipos desconocidos.
-- `key::*` es un subconjunto de códigos Linux (letras, dígitos, modificadores,
-  flechas, función, edición); no están todos.
+- `InputEvent` es un evento neutral (timestamp, `kind: EventType`, código de
+  entrada interno/hardware y valor) sin layout ABI; el `struct input_event` de
+  24 B y su serialización viven en `abi-linux/src/dispatch/io/input/`.
+- `EventType`: `Syn`, `Key`, `Rel`, `Abs`, `Msc`, `Sw`, `Led` (tipo semántico;
+  la traducción a `EV_*` Linux se hace en `abi-linux`).
+- `key::*` es un subconjunto de códigos internos hardware (contrato
+  virtio-input/PS2/HID; las tablas HID→Linux evdev viven en
+  `abi-linux/src/dispatch/io/input/`); no están todos.
 - `Modifiers` es un bitset (`SHIFT`, `CTRL`, `ALT`, `CAPS`) con `contains` y
   `union`. `modifier_for_key` mapea los códigos de Shift/Ctrl/Alt/Caps.
 - `syn` y `key_state` fijan `SYN_REPORT`/`SYN_DROPPED` y

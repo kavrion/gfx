@@ -21,8 +21,9 @@ banda y respeta el stride. No hay benchmarks en este repo.
 
 ## 11. Testing
 
-81 tests unitarios en `#[cfg(test)]` dentro de cada módulo y 25 de integración
-en `tests/` (con `std` permitido). Total: **106**.
+59 tests unitarios en `#[cfg(test)]` dentro de cada módulo y 28 de integración
+en `tests/` (con `std` permitido). Total: **87** (los tests de layout/uAPI
+Linux están en `repos/abi-linux`).
 
 | Módulo/fichero | Tests | Cubre |
 |---|---:|---|
@@ -30,7 +31,7 @@ en `tests/` (con `std` permitido). Total: **106**.
 | `rect` | 4 | intersección/unión, disjuntos, vacío, contains |
 | `damage` | 4 | merge, disjuntos, vacío, tope de 16 |
 | `compositor` | 29 | surface, blit, resize/stride, texto, ventana/decoración, z-order/raise/focus, clipping, move/resize, damage merge, terminal (scrollback/wrap/cursor), editor, monitor y determinismo |
-| `drm` | 33 | números/direcciones/tamaños ioctl, offsets uAPI, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps/master y rechazos |
+| `drm` | incluidos en 59 unit (los de layout/ioctl están en `abi-linux`) | modelo neutral, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps/master y rechazos |
 | `input` | 3 | layout de `InputEvent`, key codes, modifiers |
 | `tests/input_queue.rs` | 7 | capacidad/overflow con `SYN_DROPPED`, lotes `SYN_REPORT`, modifiers Shift/Ctrl/Alt/Caps, `who`/timestamp y keymap ASCII/flechas |
 | `tests/text_renderer.rs` | 9 | cobertura/fallback de fuente, CR/LF/BS/TAB, wrap, scroll, ANSI, secuencias partidas, no-ASCII, topes |
@@ -43,12 +44,12 @@ de píxeles pertenecen a `kernel-tests`/`xtask`.
 ## 12. Limitaciones y próximos pasos
 
 - El driver DRM real, el registro de `card0`/`renderD128`, el ioctl dispatch,
-  la VMA de dispositivo y el mapping de framebuffer viven en `kernel/src/drm/`;
+  la VMA de dispositivo y el mapping de framebuffer viven en `kernel-services/src/drm/`;
   `MockDrm` es el contrato probado en host de este crate.
 - El driver virtio-gpu 2D vive en `kernel-drivers::virtio_gpu` y
-  `kernel/src/drm/virtio.rs`; en este crate el flip del mock es síncrono, sin
+  `kernel-services/src/drm/virtio.rs`; en este crate el flip del mock es síncrono, sin
   eventos ni vsync (`WAIT_VBLANK` no espera).
-- El glue de `kernel/src/drm/` implementa atomic/planos/propiedades, eventos
+- El servicio de `kernel-services/src/drm/` y la uAPI de `abi-linux` implementan atomic/planos/propiedades, eventos
   vblank, PRIME/dma-buf, GEM FLINK/OPEN/CLOSE y `renderD128`; GBM, EGL, Mesa,
   cursor, flip asíncrono, modifiers con tiling, syncobj operativo y leases
   operativas siguen fuera.
@@ -82,7 +83,7 @@ Próximos pasos:
 1. Ampliar la consola GOP (`fbcon` en `kernel`) con colores/SGR y escalado.
 2. Damage de texto para redibujar solo celdas/filas cambiadas y benchmark del
    compositor.
-3. Completar el backend DRM de `kernel/src/drm/` (cursor, flip asíncrono,
+3. Completar el backend DRM de `kernel-services/src/drm/` y `abi-linux/src/dispatch/io/drm/` (cursor, flip asíncrono,
    modifiers con tiling, syncobj operativo y leases) y ampliar virtio-gpu más
    allá de 2D.
 4. Wayland/wlroots o protocolo propio mínimo; Mesa llvmpipe/EGL en userland.

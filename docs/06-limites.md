@@ -46,23 +46,24 @@ Límites DRM actuales:
 - No hay driver virtio-gpu ni backend de presentación real en este crate.
 - `MockDrm` no modela refcounts de mmap: `DESTROY_DUMB` falla con `EBUSY`
   mientras haya mappings; el `munmap` real debe liberar la referencia.
-- La uAPI extendida (`uapi/extended.rs`, ioctls de planos/propiedades/atomic/
-  eventos) está declarada y validada en tamaño; el mock acepta `ADDFB2` con
-  XRGB8888/ARGB8888 y publica `DRM_CAP_PRIME = 0`. Sin GBM/EGL en este crate;
-  cursor, flip asíncrono, modifiers, PRIME/dma-buf, syncobj y leases no se
-  modelan.
+- La uAPI extendida (planos/propiedades/atomic/eventos/syncobj/GEM/PRIME) vive
+  en `repos/abi-linux/src/dispatch/io/drm/` sobre el modelo neutral; el mock de
+  `kernel-gfx` acepta `ADDFB2` con XRGB8888/ARGB8888 y expone `Capability`
+  neutrales (PRIME sin soporte). Sin GBM/EGL en este crate; cursor, flip
+  asíncrono, modifiers, PRIME/dma-buf, syncobj y leases no se modelan.
 - Sin eventos de page flip ni vsync real en el mock; `WAIT_VBLANK` no espera. El
   glue de `kernel` implementa la cola `drm_event_vblank` y `read`/`poll`.
 
 ## Extensiones de escritorio (2026-12-19)
 
-- La uAPI declara syncobj binario/timeline; en el kernel los puntos se
-  mantienen síncronamente y no hay fences asíncronas. `HANDLE_TO_FD`/
-  `FD_TO_HANDLE` y `SYNCOBJ_EVENTFD` están reconocidos pero devuelven
-  `EOPNOTSUPP` (falta un objeto sync_file en la tabla de descriptores).
+- La uAPI de `abi-linux` declara syncobj binario/timeline; en el kernel los
+  puntos se mantienen síncronamente y no hay fences asíncronas.
+  `HANDLE_TO_FD`/`FD_TO_HANDLE` y `SYNCOBJ_EVENTFD` están reconocidos pero
+  devuelven `EOPNOTSUPP` (falta un objeto sync_file en la tabla de
+  descriptores).
 - El plano cursor, `IN_FORMATS` (modificador LINEAR), `EDID`, `GAMMA_LUT` y
-  `DEGAMMA_LUT` se anuncian en la uAPI; la aplicación de la LUT al scanout
-  queda para drivers con hardware real.
-- `DumbLimits::KAVRION` admite hasta 256 MiB por dispositivo; la asignación
-  física sigue siendo contigua, por lo que un buffer individual muy grande
-  puede fallar si el asignador no encuentra un tramo contiguo.
+  `DEGAMMA_LUT` se anuncian en la uAPI de `abi-linux`; la aplicación de la LUT
+  al scanout queda para drivers con hardware real.
+- `DumbLimits::KAVRION` (modelo neutral) admite hasta 256 MiB por dispositivo;
+  la asignación física sigue siendo contigua, por lo que un buffer individual
+  muy grande puede fallar si el asignador no encuentra un tramo contiguo.

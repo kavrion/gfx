@@ -17,16 +17,19 @@ kernel-gfx/
 │   ├── fb_surface.rs     # FbSurface: glifos, cursor y scroll de banda
 │   ├── rect.rs           # rectángulos enteros
 │   ├── damage.rs         # DamageTracker/DamageList
-│   ├── drm.rs            # errores, límites, tipos de alto nivel y trait
+│   ├── drm.rs            # trait DrmDevice, DrmError neutral y reexports
 │   ├── drm/
-│   │   ├── ioctl.rs      # números y direcciones ioctl x86_64 (core + extendidos)
-│   │   ├── uapi.rs       # structs repr(C) y constantes uAPI base
-│   │   ├── uapi/extended.rs # structs/constantes extendidas (planos, atomic, props, eventos)
-│   │   ├── uapi/tests.rs # tamaños, offsets y números conocidos
-│   │   ├── mock.rs       # MockDrm: estado, tablas y helpers
-│   │   ├── mock/device.rs# impl DrmDevice del mock (ARGB8888, CAP_PRIME=0)
+│   │   ├── model.rs      # reexports del modelo neutral
+│   │   ├── model/
+│   │   │   ├── types.rs  # errores/versión/caps/formatos/recursos/connectors
+│   │   │   ├── mode.rs   # modos, planes, flip, vblank, blobs y eventos
+│   │   │   └── framebuffer.rs # DumbBuffer/framebuffers
+│   │   ├── mock.rs       # MockDrm neutral: estado, tablas y helpers
+│   │   ├── mock/device.rs# impl DrmDevice del mock
 │   │   └── mock/tests.rs # dumb, map, fb, SETCRTC, flip, recursos y rechazos
-│   ├── input.rs          # eventos evdev, cola acotada, keymap y modifiers
+│   ├── input.rs          # InputEvent/EventType neutrales, cola acotada, keymap y modifiers
+│   # La uAPI Linux DRM/input (DRM_IOCTL_*, drm_*, input_event 24 B, EVIOC*, EV_*,
+│   # DRM_*, codecs y conversiones) vive en repos/abi-linux/src/dispatch/io/{drm,input}/.
 │   └── compositor/       # compositor software F4.3 core
 │       ├── mod.rs        # Compositor: pantalla, z-order, damage y render
 │       ├── surface.rs    # Surface: píxeles, fill_rect, blit, resize, stride
@@ -71,12 +74,13 @@ los de integración en `tests/`.
 | `src/rect.rs` | `Rect` y operaciones geométricas |
 | `src/damage.rs` | `DamageTracker`, `DamageList`, `MAX_DAMAGE_RECTS` |
 | `src/drm.rs` | `DrmError` (incluye `AccessDenied`/`OperationNotSupported`), `DriverVersion`, `DumbLimits`, `KmsMode`, `PageFlip`, `ResourceInfo`, `CrtcState`, `EncoderInfo`, `ConnectorInfo`, `SetCrtcRequest`, `DrmDevice`, `align_up`, `dumb_pitch` y reexports |
-| `src/drm/ioctl.rs` | Codificación `_IOC`, constantes `DRM_IOCTL_*` (base + GET_UNIQUE/SET_UNIQUE, GEM, PRIME, client caps/name, DIRTYFB, planos, propiedades/blobs, OBJ_*, ATOMIC, GETFB2, syncobj/leases), accesores de dirección/número/tamaño y lista `SUPPORTED_IOCTLS` |
-| `src/drm/uapi.rs` | Structs `repr(C)` de versión/auth/caps, recursos, modos, framebuffers, dumb, page flip, vblank y leases; constantes de formato (`XRGB8888`/`ARGB8888`)/cap/conector; `mod extended; pub use extended::*` |
-| `src/drm/uapi/extended.rs` | `DrmPrimeHandle`, `DrmSetClientName`, `DrmModeFbDirtyCmd`/`DrmClipRect`, `DrmModePropertyEnum`/`GetProperty`/`ConnectorSetProperty`, blobs, `DrmModeGetPlaneRes`/`GetPlane`/`SetPlane`, `DrmModeObjGetProperties`/`ObjSetProperty`, `DrmModeAtomic`, `DrmEvent`/`DrmEventVblank`; `DRM_CLIENT_CAP_*`, `DRM_MODE_ATOMIC_*`, `DRM_MODE_PROP_*`, `DRM_MODE_OBJECT_*`, `DRM_EVENT_*` |
+| `src/drm/model/types.rs` | Tipos neutrales: errores sin errno, versión, límites, `Capability`/`CapValue`, `ClientCapability`, `ObjectType`, `DisplayFormat`, `FormatModifier`, `ConnectorType`/`EncoderType`/`ConnectionState`, `Dpms`, recursos, CRTC/encoder/connector, `SetCrtcRequest`, helpers de pitch |
+| `src/drm/model/mode.rs` | `DisplayMode`/`ModeType`, flags de page flip, vblank, `PlaneRequest`, `ClipRect`/`DirtyFlags`, `SequenceRequest`, `BlobData` y eventos neutrales `DrmEvent` |
+| `src/drm/model/framebuffer.rs` | `DumbBuffer` neutral, `FramebufferFlags`, `FramebufferDesc`/`FramebufferDesc2` |
 | `src/drm/mock.rs` | `MockDrm`: modo 1024x768@60, tablas de handles/fbs, scanout, contadores y helpers de host |
-| `src/drm/mock/device.rs` | Implementación de `DrmDevice` para `MockDrm` con validación de SETCRTC, flip, `ADDFB2` XRGB8888/ARGB8888, `DRM_CAP_PRIME=0` y errores errno |
-| `src/drm/uapi/tests.rs` y `src/drm/mock/tests.rs` | Layout ABI, números ioctl y comportamiento del mock |
+| `src/drm/mock/device.rs` | Implementación de `DrmDevice` para `MockDrm` con validación neutral de SETCRTC, flip, `ADDFB2` y `CapValue` |
+| `src/drm/mock/tests.rs` | Comportamiento del mock |
+| `abi-linux/src/dispatch/io/drm/` | Números `DRM_IOCTL_*`, structs `drm_*` repr(C), codecs wire, conversiones modelo↔uAPI, dispatcher y tests de layout/ioctl (uAPI Linux fuera de gfx) |
 | `src/input.rs` | `InputEvent`, `EventType`, `key`, `Modifiers`, `EventQueue` (256), `EventRecord`, `ascii`, `KeySequence`, `terminal_key`, `key_action` |
 | `src/compositor/mod.rs` | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, reexports de widgets y `draw_text` |
 | `src/compositor/surface.rs` | `Surface`: píxeles, `fill_rect`, `blit` opaco, `resize`, `copy_to_stride` |
@@ -148,10 +152,13 @@ Reglas:
 
 ### Un tipo o contrato DRM nuevo
 
-- Si es un struct `repr(C)` de la uAPI, añádelo a `src/drm/uapi.rs` con su
+- Si es un tipo neutral del modelo, añádelo a `src/drm/model/` con tests; si
+  es un struct `repr(C)` de la uAPI Linux, añádelo a
+  `repos/abi-linux/src/dispatch/io/drm/uapi.rs` con su
   comentario de cabecera Linux, constante de tamaño y tests de `size_of` /
   `offset_of!`.
-- Si es un número ioctl, añádelo a `src/drm/ioctl.rs`, calcula el tamaño con
+- Si es un número ioctl Linux, añádelo a
+  `repos/abi-linux/src/dispatch/io/drm/ioctl_numbers.rs`, calcula el tamaño con
   `size_of` y añade su valor conocido a los tests.
 - Si es un tipo de alto nivel o un método de `DrmDevice`, añádelo a
   `src/drm.rs`; mantén un default `ENOTTY` para no romper implementaciones.
@@ -193,13 +200,16 @@ Reglas:
 
 ## Dónde van los tests
 
-- **Unitarios**: en cada archivo, `#[cfg(test)] mod tests`; 81 tests actuales
+- **Unitarios**: en cada archivo, `#[cfg(test)] mod tests`; 59 tests actuales
   (29 en `compositor/`; `drm` suma 36 entre `drm.rs`, `uapi/tests.rs`,
   `ioctl.rs` y `mock/tests.rs`).
 - **Integración de host**: en `tests/`; 25 tests actuales
   (`text_renderer.rs`, `fb_surface.rs`, `input_queue.rs` y `compositor.rs`).
-  Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 106.
-- **Layout ABI**: en `drm/uapi/tests.rs`, `drm/ioctl.rs` e `input.rs` con
+  Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 87
+  (59 unitarios + 28 de integración; los tests de layout/uAPI Linux están en
+  `abi-linux`).
+- **Layout ABI**: en `abi-linux/src/dispatch/io/{drm,input}/` y
+  `abi-linux/src/structs.rs` con
   `size_of`/`offset_of!` y números conocidos de x86_64 Linux; la cola y el
   keymap se cubren en `tests/input_queue.rs`.
 - **E2E**: screenshot, input inyectado y comparación de píxeles en
@@ -221,9 +231,11 @@ Reglas:
 ## Límites y convenciones
 
 - Límite blando de 600 líneas, duro de 800; dividir por responsabilidad.
-- `#[repr(C)]` en structs que modelan uAPI (`Framebuffer`, `DumbBuffer`,
+- `#[repr(C)]` en los modelos neutrales que cruzan interfaz (`Framebuffer`,
+  `DumbBuffer` locales; los structs `drm_*`/`input_event` de uAPI están en
+  `abi-linux`) y en los structs que modelan uAPI (`Framebuffer`, `DumbBuffer`,
   `PageFlip`, `DrmMode*`, `InputEvent`, `Rect`); tests de tamaño/offset.
-- Los punteros de la uAPI DRM son `u64` y no se dereferencian; el
+- Los punteros de la uAPI DRM (en `abi-linux`) son `u64` y no se dereferencian; el
   `copy_from_user`/`copy_to_user` vive en el glue del kernel.
 - Píxeles de 32 bits en `Surface`; `Color = u32` y el backend define el formato.
 - `Window` separa rectángulo exterior y surface cliente (`client_rect`); la

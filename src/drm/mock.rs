@@ -22,7 +22,7 @@ struct FbEntry {
     width: u32,
     height: u32,
     pitch: u32,
-    format: u32,
+    format: DisplayFormat,
     handle: u32,
 }
 
@@ -51,7 +51,7 @@ pub struct ScanoutInfo {
 
 /// Mock DRM device with 1024x768@60, one CRTC, one encoder and one connector.
 pub struct MockDrm {
-    mode: DrmModeModeInfo,
+    mode: DisplayMode,
     dumbs: Vec<DumbEntry>,
     fbs: Vec<FbEntry>,
     scanout: ScanoutInfo,
@@ -73,13 +73,13 @@ impl Default for MockDrm {
 impl MockDrm {
     /// Creates a mock with the default 1024x768@60 mode and a 64 MiB budget.
     pub fn new() -> Self {
-        Self::with_budget(DRM_MAX_DUMB_BYTES)
+        Self::with_budget(MAX_DUMB_BYTES)
     }
 
     /// Creates a mock with a smaller dumb-buffer budget for tests.
     pub fn with_budget(max_total_bytes: u64) -> Self {
         Self {
-            mode: DrmModeModeInfo::new(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_REFRESH_HZ),
+            mode: DisplayMode::new(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_REFRESH_HZ),
             dumbs: Vec::new(),
             fbs: Vec::new(),
             scanout: ScanoutInfo::default(),
@@ -99,7 +99,7 @@ impl MockDrm {
     }
 
     /// Full connector mode info.
-    pub const fn mode_info(&self) -> DrmModeModeInfo {
+    pub const fn mode_info(&self) -> DisplayMode {
         self.mode
     }
 
@@ -188,7 +188,7 @@ impl MockDrm {
         pitch: u32,
         handle: u32,
     ) -> Result<(), DrmError> {
-        if width == 0 || height == 0 || width > DRM_MAX_DUMB_WIDTH || height > DRM_MAX_DUMB_HEIGHT {
+        if width == 0 || height == 0 || width > MAX_DUMB_WIDTH || height > MAX_DUMB_HEIGHT {
             return Err(DrmError::InvalidArgument);
         }
         let index = self.find_dumb_index(handle).ok_or(DrmError::NotFound)?;
@@ -204,10 +204,10 @@ impl MockDrm {
         width: u32,
         height: u32,
         pitch: u32,
-        format: u32,
+        format: DisplayFormat,
         handle: u32,
     ) -> Result<u32, DrmError> {
-        if self.fbs.len() >= DRM_MAX_FRAMEBUFFERS {
+        if self.fbs.len() >= MAX_FRAMEBUFFERS {
             return Err(DrmError::NoSpace);
         }
         let fb_id = self.next_fb;

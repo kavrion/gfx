@@ -1,5 +1,14 @@
 # 6. DRM/KMS
 
+> **Actualización 2026-12-29:** la uAPI Linux de este documento
+> (`DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, `_IOC`,
+> codecs y conversiones) se movió a `repos/abi-linux/src/dispatch/io/drm/`.
+> `kernel-gfx` (59 unit + 28 integración = 87 tests) conserva el modelo neutral
+> `drm::{DisplayMode, DisplayFormat, DumbBuffer, PlaneRequest, PageFlip,
+> BlobData, DrmEvent, Capability, DrmDevice, MockDrm, DrmError}`. Las
+> referencias a `src/drm/{ioctl,uapi}.rs` describen el contrato trasladado a
+> `abi-linux`.
+
 Parte de la [documentación técnica](../tecnica.md) de kernel-gfx.
 
 ## 6.1 Alcance y ubicación
@@ -114,12 +123,12 @@ Errores: `DrmError` es `repr(i32)` y expone `errno()`: `ENOENT`, `ENOMEM`,
 
 ## 6.5 Integración con `/dev/dri/card0`
 
-El glue implementado en `kernel/src/drm/` registra `226:0`
+El servicio implementado en `kernel-services/src/drm/` y la uAPI de `abi-linux` registran `226:0`
 (`/dev/dri/card0`, master solo root) y `renderD128` (no master), valida
 `is_supported(request)`, copia el struct completo, llama al `DrmDevice`, copia
 la respuesta y devuelve `errno`. `GETRESOURCES` y `GETCONNECTOR` usan el patrón
 de dos llamadas. `MAP_DUMB` devuelve un offset que la capa VMA de
-`kernel/src/drm/` traduce a una `MAP_SHARED` RW y NX sobre el buffer DMA del
+`kernel-services/src/drm/` traduce a una `MAP_SHARED` RW y NX sobre el buffer DMA del
 kernel; en x86/QEMU la coherencia es de hardware y los hooks de sync son no-op.
 El glue cubre el camino libdrm de `kmscube`/`modedb` para dumb buffers,
 `AddFB`/`AddFB2`, `SetCrtc` y flip, e implementa GEM FLINK/OPEN/CLOSE,
@@ -127,6 +136,6 @@ PRIME/dma-buf con fds reales (`DRM_CAP_PRIME=IMPORT|EXPORT`), propiedades/blobs,
 plano primario, `MODE_ATOMIC` con validación coherente, `MODE_CLOSEFB`,
 `CRTC_GET_SEQUENCE`, `LIST_LESSEES` vacío y `PAGE_FLIP` con eventos
 `drm_event_vblank`. El driver virtio-gpu 2D vive en
-`kernel-drivers::virtio_gpu` y `kernel/src/drm/virtio.rs`. Este crate no
+`kernel-drivers::virtio_gpu` y `kernel-services/src/drm/virtio.rs`. Este crate no
 implementa GBM/EGL ni sincronización GPU; cursor, flip asíncrono, modifiers con
 tiling, syncobj operativo y leases operativas siguen fuera.
