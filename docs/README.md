@@ -1,11 +1,19 @@
 # kernel-gfx — documentación
 
 Esta carpeta documenta `kernel-gfx`, el crate de primitivas gráficas puras del
-kernel: framebuffer lineal, rectángulos, damage tracking, uAPI DRM/KMS mínima
-con dispositivo mock, eventos de entrada, compositor software y renderizador de
-texto (fuente 8x16, grid ANSI y blitting sobre framebuffer). El índice no repite
+kernel: framebuffer lineal, rectángulos, damage tracking, modelo neutral
+DRM/KMS con dispositivo mock, eventos de entrada neutrales, compositor software
+y renderizador de texto (fuente 8x16, grid ANSI y blitting sobre framebuffer). El índice no repite
 el diseño de las páginas de `tecnica/` ni el árbol de `estructura.md`; ayuda a
 localizar el módulo, la sección y la prueba de cada cambio.
+
+> **Actualización 2026-12-29:** la uAPI Linux (números `DRM_IOCTL_*`, structs
+> `drm_*`, `input_event`, `EVIOC*`, códigos/tablas UAPI y codecs wire) vive en
+> el crate `abi-linux` (`dispatch/io/drm` y `dispatch/io/input`). Este crate
+> conserva el modelo neutral: objetos/modos/framebuffers/planos/eventos DRM y
+> eventos/cola/códigos internos de entrada. Los docs de `tecnica/` y
+> `estructura.md` pueden mencionar la ubicación antigua; la fuente de verdad es
+> `src/`.
 
 ## Qué es esta carpeta y cómo usarla
 
@@ -84,18 +92,18 @@ El README raíz es un índice breve. El contenido que alojaba está en:
 | Implementar la consola GOP | [`tecnica/05-texto-fuente-fb.md`](tecnica/05-texto-fuente-fb.md) §9.5 | `FbSurface` + `TextGrid` en `kernel-boot`/`kernel` | Tests de host; e2e en `kernel-tests`/`xtask` |
 | Recortar o unir rectángulos | [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-framebuffer.md) §4 | `../src/rect.rs` (`Rect::intersect`, `union`, `contains`) | `rect::tests` |
 | Acumular damage entre frames | [`tecnica/04-compositor-damage.md#5-damage-tracking`](tecnica/04-compositor-damage.md#5-damage-tracking) §5 | `../src/damage.rs` (`DamageTracker`, `DamageList`) | `damage::tests` |
-| Implementar ioctls DRM/KMS | [`tecnica/02-drm-kms-uapi.md#62-contrato-ioctl-x86_64`](tecnica/02-drm-kms-uapi.md#62-contrato-ioctl-x86_64) §6.2-§6.3 | `../src/drm/ioctl.rs`, `../src/drm/uapi.rs`, `../src/drm.rs` (`DrmDevice`) | `drm::ioctl::tests`, `drm::uapi::tests` |
+| Implementar ioctls DRM/KMS | [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6 | Modelo neutral en `../src/drm.rs`/`../src/drm/model/`; la uAPI Linux (`DRM_IOCTL_*`, structs `drm_*`, codecs y conversiones) vive en `repos/abi-linux/src/dispatch/io/drm/` | `cargo test -p kernel-gfx`; `cargo test -p abi-linux` |
 | Probar un dumb scanout | [`tecnica/02-drm-kms-uapi.md#64-mockdrm`](tecnica/02-drm-kms-uapi.md#64-mockdrm) §6.4 | `../src/drm/mock.rs` y `../src/drm/mock/device.rs` (`MockDrm`) | `drm::mock::tests` |
-| Integrar `/dev/dri/card0` | [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.5 | Implementado en `kernel/src/drm/`: registro de `card0`/`renderD128`, dispatch, VMA y permisos sobre la uAPI de este crate | Tests de `kernel` y smokes DRM; este crate solo aporta números/structs |
-| Añadir virtio-gpu | `estructura.md` «Un driver» | Contrato en `../src/drm.rs`; driver virtio-gpu 2D en `kernel-drivers::virtio_gpu` y `kernel/src/drm/virtio.rs`/`kernel/src/virtio_gpu.rs` | Implementado en `kernel-drivers`/`kernel`; sin smoke en este repo |
+| Integrar `/dev/dri/card0` | [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.5 | Implementado en `kernel-services/src/drm/` (registro `card0`/`renderD128`, hooks `DrmIoctlHook`/`DrmEventCodec`, VMA y permisos) y `abi-linux/src/dispatch/io/drm/` (uAPI/dispatch) | Tests de `kernel-services`/`abi-linux` y smokes DRM; este crate solo aporta el modelo neutral |
+| Añadir virtio-gpu | `estructura.md` «Un driver» | Contrato neutral en `../src/drm.rs`; driver virtio-gpu 2D en `kernel-drivers::virtio_gpu` y `kernel-services/src/drm/virtio.rs`/`kernel-services/src/virtio_gpu/`; uAPI en `abi-linux` | Implementado en `kernel-drivers`/`kernel-services`; sin smoke en este repo |
 | Presentar un frame (page flip o copia) | [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-framebuffer.md) §3 y [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.3 | `DrmDevice::page_flip` síncrono en el mock; en `kernel` hay `PAGE_FLIP` con eventos `drm_event_vblank` | `drm::mock::tests`; eventos reales en `kernel` |
-| Añadir un backend de entrada | [`tecnica/03-input-evdev.md`](tecnica/03-input-evdev.md) §7 | `../src/input.rs` (`InputEvent`, `EventQueue`, `ascii`, `key_action`); protocolo en `kernel-drivers::virtio_input`; backend evdev real e ioctls en `kernel/src/input/` | `input::tests` y `tests/input_queue.rs`; e2e en `kernel` |
+| Añadir un backend de entrada | [`tecnica/03-input-evdev.md`](tecnica/03-input-evdev.md) §7 | `../src/input.rs` (`InputEvent` neutral, `EventType`, `EventQueue`, `ascii`, `key_action`); protocolo en `kernel-drivers::virtio_input` y neutralización HID→neutral en `drivers/src/input.rs`; uAPI evdev (`EVIOC*`, `input_event` 24 B) en `abi-linux/src/dispatch/io/input` y servicio en `kernel-services/src/input/` | `cargo test -p kernel-gfx`; `cargo test -p abi-linux`; e2e en `kernel` |
 | Usar z-order, foco o mover/redimensionar | [`tecnica/04-compositor-damage.md`](tecnica/04-compositor-damage.md) §8.1-§8.3 | `../src/compositor/mod.rs` (`Compositor`, `Window`) | `compositor::tests`; `tests/compositor.rs` |
 | Escribir un terminal, editor o panel | [`tecnica/04-compositor-damage.md`](tecnica/04-compositor-damage.md) §8.4 | `../src/compositor/terminal.rs`, `editor.rs`, `monitor.rs` | Tests unitarios de cada widget e integración |
 | Redibujar solo el damage | [`tecnica/04-compositor-damage.md`](tecnica/04-compositor-damage.md) §5 y §8.2; [`tecnica/06-rendimiento-tests-limites.md`](tecnica/06-rendimiento-tests-limites.md) §10 | `../src/compositor/mod.rs` (`Compositor::render`, `copy_screen_to`) | `compositor::tests::damage_*`; `tests/compositor.rs` |
 | Presentar la pantalla en un dumb buffer | [`tecnica/04-compositor-damage.md`](tecnica/04-compositor-damage.md) §8.5 | `Compositor::screen` + `copy_screen_to`; DRM fuera del crate | `tests/compositor.rs::screen_to_pitch_aligned_dumb_buffer` |
 | Añadir una primitiva (blend, gradiente, texto) | `estructura.md` «Un primitivo gráfico nuevo» | Módulo nuevo en `../src/`; reexport en `../src/lib.rs` | Tests de host con bordes y buffers pequeños |
-| Entender tamaños ABI | [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.2 y [`tecnica/03-input-evdev.md`](tecnica/03-input-evdev.md) §7 | `../src/drm/uapi.rs`, `../src/drm/ioctl.rs`, `../src/input.rs` | Tests de `size_of`/`offset_of!` y números conocidos |
+| Entender tamaños ABI | [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.2 y [`tecnica/03-input-evdev.md`](tecnica/03-input-evdev.md) §7 | uAPI y layouts en `repos/abi-linux/src/dispatch/io/{drm,input}/` y `abi-linux/src/structs.rs`; este crate solo tiene modelos neutrales | Tests de `size_of`/`offset_of!` en `abi-linux` |
 | Medir rendimiento | [`tecnica/06-rendimiento-tests-limites.md`](tecnica/06-rendimiento-tests-limites.md) §10 | `../src/compositor/mod.rs`, `../src/fb_surface.rs` | No hay `benches/`; objetivos sin medir |
 | Revisar límites y dependencias | [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-framebuffer.md) §2 y [`tecnica/06-rendimiento-tests-limites.md`](tecnica/06-rendimiento-tests-limites.md) §12; `estructura.md` «Qué no debe entrar» | `../Cargo.toml`, `../src/lib.rs` | `cargo check -p kernel-gfx` |
 
@@ -109,13 +117,13 @@ El README raíz es un índice breve. El contenido que alojaba está en:
 | `fb_surface` | [`fb_surface.rs`](../src/fb_surface.rs) | Blitting de glifos, cursor y scroll de banda | `FbSurface`, `CURSOR_HEIGHT` | 0 (cubierto por integración) |
 | `rect` | [`rect.rs`](../src/rect.rs) | Rectángulos enteros con intersección, unión y contains | `Rect` | 4 |
 | `damage` | [`damage.rs`](../src/damage.rs) | Coalescencia de rectángulos sucios y snapshot por frame | `DamageTracker`, `DamageList`, `MAX_DAMAGE_RECTS` | 4 |
-| `drm` | [`drm.rs`](../src/drm.rs) + [`drm/`](../src/drm/) | Números ioctl x86_64, structs `repr(C)` (núcleo en `uapi.rs`, ampliaciones en `uapi/extended.rs`), contrato de dispositivo y mock de dumb scanout | `DrmDevice`, `MockDrm`, `DrmError`, `DumbBuffer`, `KmsMode`, `PageFlip`, `DrmMode*`, `DrmModeAtomic`, `DrmModeGetPlane`/`SetPlane`, `DrmModeGetProperty`/`GetBlob`, `DrmEventVblank`, `DRM_IOCTL_*` | 36 |
-| `input` | [`input.rs`](../src/input.rs) | Eventos evdev, tipos, key codes, modifiers, cola acotada con batching, keymap US y secuencias de terminal | `InputEvent`, `EventType`, `EventQueue`, `EventRecord`, `key`, `Modifiers`, `ascii`, `KeySequence`, `terminal_key`, `key_action`, `KeyAction` | 3 + 8 integración |
+| `drm` | [`drm.rs`](../src/drm.rs) + [`drm/model/`](../src/drm/model/) + [`drm/mock.rs`](../src/drm/mock.rs) | Modelo neutral DRM/KMS: modos, formatos, conectores, planes, framebuffers, blobs, eventos, errores sin errno, trait `DrmDevice` y mock | `DrmDevice`, `MockDrm`, `DrmError`, `DisplayMode`, `DisplayFormat`, `DumbBuffer`, `FramebufferDesc*`, `PlaneRequest`, `PageFlip`, `VblankRequest`, `DrmEvent`, `BlobData` | 22 |
+| `input` | [`input.rs`](../src/input.rs) | Eventos de entrada neutrales (tipo semántico `Syn`/`Key`/`Button`/`Rel`/`Abs`/...), códigos internos hardware, modifiers, cola acotada con batching, keymap US y secuencias de terminal | `InputEvent`, `EventType`, `EventQueue`, `EventRecord`, `key`, `button`, `rel`, `abs`, `Modifiers`, `ascii`, `KeySequence`, `terminal_key`, `key_action` | 2 + 8 integración |
 | `compositor` | [`compositor/`](../src/compositor/) | Surfaces, ventanas decoradas z-order, damage parcial, texto, terminal, editor y monitor | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, `Terminal`, `Editor`, `Monitor`, `draw_text` | 29 |
 
-Unitarios: **81**. Integración: **25** (`tests/text_renderer.rs` 9 +
-`tests/fb_surface.rs` 5 + `tests/input_queue.rs` 7 + `tests/compositor.rs` 4).
-Total: **106 tests de host**.
+Unitarios: **59**. Integración: **28** (`tests/text_renderer.rs` 11 +
+`tests/fb_surface.rs` 5 + `tests/input_queue.rs` 8 + `tests/compositor.rs` 4).
+Total: **87 tests de host** (los de layout/uAPI están en `abi-linux`).
 
 ## Contratos con el kernel y reglas de dependencia
 
@@ -140,43 +148,48 @@ Contratos que no deben romperse:
   `i64` para evitar overflow.
 - `DamageTracker` acumula hasta 16 rectángulos, fusiona intersecciones e ignora
   rectángulos vacíos; `take()` devuelve un `DamageList` y resetea el tracker.
-- `DRM_IOCTL_*` codifica `_IOC` para x86_64 y se valida contra el tamaño de su
-  struct en tests. Los structs `repr(C)` de `drm::uapi` replican
-  `drm.h`/`drm_mode.h` (punteros como `u64`); no se dereferencian.
-  `drm::uapi::extended` añade las estructuras y constantes extendidas:
-  `DrmPrimeHandle`, `DrmSetClientName`, `DrmModeFbDirtyCmd`/`DrmClipRect`,
-  `DrmModePropertyEnum`/`DrmModeGetProperty`/`DrmModeConnectorSetProperty`,
-  `DrmModeGetBlob`/`CreateBlob`/`DestroyBlob`, `DrmModeGetPlaneRes`/`GetPlane`/
-  `SetPlane`, `DrmModeObjGetProperties`/`ObjSetProperty`, `DrmModeAtomic`,
-  `DrmEvent`/`DrmEventVblank` y flags de cliente/atomic/propiedad/objeto/evento
-  (`DRM_CLIENT_CAP_*`, `DRM_MODE_ATOMIC_*`, `DRM_MODE_PROP_*`,
-  `DRM_MODE_OBJECT_*`, `DRM_EVENT_*`).
-- `drm/ioctl.rs` añade los números de GET_UNIQUE/SET_UNIQUE (alias DROP_UNIQUE),
-  GEM_CLOSE/FLINK/OPEN, PRIME_HANDLE_TO_FD/PRIME_FD_TO_HANDLE, SET/GET_CLIENT_CAP,
-  SET_CLIENT_NAME, MODE_DIRTYFB, GETPLANERESOURCES/GETPLANE/SETPLANE,
-  GETPROPERTY/GETPROPBLOB/CREATEPROPBLOB/DESTROYPROPBLOB,
-  OBJ_GETPROPERTIES/OBJ_SETPROPERTY, MODE_ATOMIC, GETFB2 y los no soportados
-  SYNCOBJ_CREATE/leases; `SUPPORTED_IOCTLS` lista los implementados por el
-  contrato.
-- `DrmDevice` separa el contrato del driver: versión/caps, master/auth,
-  recursos, CRTC/encoder/connector, dumb, framebuffers, SETCRTC, page flip y
-  vblank. Los métodos nuevos tienen default `ENOTTY` para no romper
-  implementaciones antiguas; los ioctls extendidos (planos, propiedades,
-  atomic, eventos, GEM/PRIME) no añaden métodos nuevos al trait en esta fase.
-- `MockDrm` exige pitch alineado a 64, 4096x4096 máximo, 64 MiB de presupuesto,
-  handles/fbs acotados, XRGB8888/ARGB8888 en `ADDFB2`, y validación de SETCRTC.
-  Devuelve `DrmError` con errno (`EINVAL`, `ENOENT`, `ENOSPC`, `ENOMEM`, `EBUSY`,
-  `ENOTTY`, `EACCES`, `EOPNOTSUPP`). `get_cap(DRM_CAP_PRIME)` devuelve `0`
-  (dma-buf no soportado); `DRM_CAP_DUMB_BUFFER=1` y
-  `DRM_CAP_DUMB_PREFERRED_DEPTH=24`. `DESTROY_DUMB`/`RMFB` responden `EBUSY`
-  mientras haya mappings o scanout.
-- `InputEvent` replica `struct input_event` (24 bytes) y es el formato de
-  intercambio; el origen real (virtio-input, USB HID) no pertenece a este
-  crate. `EventQueue` tiene capacidad 256 y almacena `EventRecord` con `who`;
-  `read` corta en `SYN_REPORT`/`SYN_DROPPED` y el overflow descarta lo nuevo,
-  cuenta `dropped()` y entrega un `SYN_DROPPED` sintético. `ascii`/`key_action`
-  asumen layout US. Sin semántica rel/abs, LEDs, timer de repeat ni ioctls
-  evdev.
+- La uAPI Linux (`DRM_IOCTL_*`, `drm_*`, `_IOC`, `input_event`, `EVIOC*`) y su
+  parseo/codecs viven en `repos/abi-linux/src/dispatch/io/{drm,input}`. Este
+  crate no conoce números ni structs ABI Linux.
+- `DrmDevice` expone operaciones tipadas neutrales: versión/caps
+  (`Capability`/`CapValue`), master/auth, recursos, CRTC/encoder/connector,
+  dumb, framebuffers, SETCRTC, page flip y vblank; los errores son `DrmError`
+  sin errno (la personalidad ABI los traduce).
+- `MockDrm` exige pitch alineado a 64, 4096x4096 máximo, presupuesto de dumb
+  buffers, handles/fbs acotados, `DisplayFormat::Xrgb8888`/`Argb8888` en
+  `ADDFB2` y validación de SETCRTC; devuelve `DrmError`. `get_cap` devuelve
+  `CapValue` tipado.
+- `InputEvent` es un evento neutral (timestamp, `kind: EventType`, código de
+  entrada interno y valor) sin layout ABI (el `input_event` de 24 B y su
+  serialización viven en `abi-linux`). `EventQueue` tiene capacidad 256 y
+  almacena `EventRecord` con `who`; `read` corta en `SYN_REPORT`/`SYN_DROPPED`
+  y el overflow descarta lo nuevo, cuenta `dropped()` y entrega un
+  `SYN_DROPPED` sintético. Los valores de `key`/`button`/`rel`/`abs` son el
+  espacio de códigos interno (contrato hardware virtio-input/PS2/HID); `ascii`/
+  `key_action` asumen layout US. Sin estado rel/abs, LEDs, repeat ni ioctls en
+  este crate.
+- `DrmDevice` separa el contrato neutral del driver: versión/caps,
+  master/auth, recursos, CRTC/encoder/connector, dumb, framebuffers,
+  SETCRTC, page flip y vblank; los métodos nuevos tienen default
+  `DrmError::NotSupported` para no romper implementaciones antiguas. La uAPI
+  extendida (planos, propiedades, atomic, eventos, GEM/PRIME, syncobj) vive en
+  `abi-linux/src/dispatch/io/drm/` sobre este modelo.
+- `MockDrm` exige pitch alineado a 64, 4096x4096 máximo, presupuesto de dumb
+  buffers, handles/fbs acotados, `DisplayFormat::Xrgb8888`/`Argb8888` en
+  `ADDFB2` y validación de SETCRTC; devuelve `DrmError` neutral (sin errno; la
+  personalidad ABI lo traduce). `Capability::Prime` devuelve `CapValue` sin
+  soporte dma-buf; `DumbBuffer` y profundidad preferida se exponen como
+  `CapValue`. `destroy_dumb`/`remove_fb` fallan con `Busy` mientras haya
+  mappings o scanout.
+- `InputEvent` es el evento neutral (timestamp, `kind: EventType` semántico,
+  código de entrada interno/hardware y valor) sin layout ABI; el
+  `struct input_event` de 24 bytes y su serialización viven en
+  `abi-linux/src/dispatch/io/input/`. El origen real (virtio-input, USB HID,
+  PS/2) emite este evento neutral. `EventQueue` tiene capacidad 256 y almacena
+  `EventRecord` con `who`; `read` corta en `SYN_REPORT`/`SYN_DROPPED` y el
+  overflow descarta lo nuevo, cuenta `dropped()` y entrega un `SYN_DROPPED`
+  sintético. `ascii`/`key_action` asumen layout US. Sin semántica rel/abs,
+  LEDs, timer de repeat ni ioctls evdev.
 - `Surface` es un `Vec<u32>` de píxeles CPU con `fill_rect`, `blit` opaco,
   `resize` y `copy_to_stride`. `Compositor` posee la surface de pantalla,
   mantiene ventanas de abajo a arriba, damage coalescido y foco; `render` solo
@@ -206,15 +219,15 @@ Integración con `kernel`:
 - La consola GOP (`fbcon`) en `kernel` usa `FbSurface::new(&fb, mapped_buffer)`
   y `TextGrid`, alimenta bytes desde el teclado y llama a `render`/`scroll_up`.
 - Este crate no contiene driver DRM, char device, VMA, ioctl dispatch ni
-  virtio-gpu: el mock define el contrato y el glue real vive en
-  `kernel/src/drm/` (dispatch, VMA, permisos y registro de `/dev/dri/card0` y
-  `/dev/dri/renderD128`), con el driver virtio-gpu 2D en
-  `kernel-drivers::virtio_gpu` y `kernel/src/drm/virtio.rs`/
-  `kernel/src/virtio_gpu.rs`.
-- La capa evdev real (`read` 24 B, `poll`, `EVIOC*`, grab y reloj) y su backend
-  virtio-input/xHCI/PS-2 viven en `kernel/src/input/` sobre
-  `kernel-drivers::virtio_input` y `kernel-drivers::i8042`.
-- `MAP_DUMB` devuelve un offset que la capa VMA de `kernel/src/drm/` traduce a
+  virtio-gpu: el mock define el contrato neutral y el servicio real vive en
+  `kernel-services::drm` (backends, VMA, registro de `/dev/dri/card0` y
+  `/dev/dri/renderD128`) con el driver virtio-gpu 2D en
+  `kernel-drivers::virtio_gpu` y `kernel-services::drm::virtio`; la uAPI Linux
+  y el dispatcher de ioctls viven en `abi-linux`.
+- La capa de entrada real (`read`/`poll`, grab, reloj y estado) vive en
+  `kernel-services::input` sobre `kernel-drivers::virtio_input`, `i8042` y
+  xHCI; su traducción `EVIOC*`/`input_event` y codec viven en `abi-linux`.
+- `MAP_DUMB` devuelve un offset que la capa VMA de `kernel-services/src/drm/` traduce a
   `MAP_SHARED` RW/NX sobre el buffer DMA del kernel; no se aceptan páginas de
   usuario.
 - `lib.rs` declara `#![forbid(unsafe_code)]`; no hay excepciones.
@@ -257,8 +270,8 @@ Los e2e de framebuffer, screenshot e input no viven en este repo:
 
 ```bash
 cargo xtask screenshot
-bash repos/kernel-tests/qemu/boot-smoke.sh esp
-bash repos/kernel-tests/qemu/matrix-smoke.sh
+bash repos/tests/qemu/boot-smoke.sh esp
+bash repos/tests/qemu/matrix-smoke.sh
 ```
 
 | Comprobación | Qué valida | Relación con este crate |
@@ -269,7 +282,7 @@ bash repos/kernel-tests/qemu/matrix-smoke.sh
 
 Los smokes de compositor, DRM/KMS, texto y entrada viven en `kernel-tests`
 (aunque el compositor de este crate se valida con `compositor-smoke.py`). No hay
-`benches/` ni `examples/` locales; los 106 tests son de host (unitarios +
+`benches/` ni `examples/` locales; los 87 tests son de host (59 unitarios + 28
 integración).
 
 ## Límites, deuda y próximos pasos
@@ -278,15 +291,15 @@ Límites actuales:
 
 - Este crate no incluye driver DRM real, registro char, ioctl dispatch,
   `copy_from_user`/`to_user`, VMA ni mapping de framebuffer: viven en
-  `kernel/src/drm/`, que registra `card0` y `renderD128` y usa los números y
+  `kernel-services/src/drm/`, que registra `card0` y `renderD128` vía hooks y usa la uAPI de `abi-linux` con los números y
   structs de este crate. `MockDrm` es el contrato probado en host.
 - El driver virtio-gpu 2D y la presentación real viven en
-  `kernel-drivers::virtio_gpu` y `kernel/src/drm/virtio.rs`/
+  `kernel-drivers::virtio_gpu` y `kernel-services/src/drm/virtio.rs`/
   `kernel/src/virtio_gpu.rs`; en este crate el flip del mock es síncrono, sin
   eventos ni vsync y `WAIT_VBLANK` no duerme.
 - Sin GBM, EGL ni drivers reales en este crate; el soporte de atomic/planos/
   propiedades, eventos vblank, PRIME/dma-buf, GEM FLINK/OPEN/CLOSE y
-  `renderD128` lo implementa el glue de `kernel/src/drm/`. Cursor, flip
+  `renderD128` lo implementa el servicio de `kernel-services/src/drm/` y el dispatcher de `abi-linux`. Cursor, flip
   asíncrono, modifiers con tiling, syncobj operativo y leases operativas siguen
   fuera.
 - El backend real de entrada vive en `kernel/src/input/` sobre
@@ -317,7 +330,7 @@ Deuda y próximos pasos (F4):
 
 1. Ampliar la consola GOP (`fbcon` en `kernel`) con colores/SGR y escalado.
 2. Damage de texto/celdas y benchmark del compositor.
-3. Completar el backend DRM de `kernel/src/drm/`: cursor, flip asíncrono,
+3. Completar el backend DRM de `kernel-services/src/drm/` y `abi-linux/src/dispatch/io/drm/`: cursor, flip asíncrono,
    modifiers con tiling, syncobj operativo y leases; ampliar virtio-gpu más
    allá de 2D.
 4. Wayland/wlroots o protocolo propio mínimo en userland; Mesa llvmpipe/EGL.
@@ -334,7 +347,7 @@ crate; el trabajo gráfico pertenece a F4.
   [`04`](tecnica/04-compositor-damage.md), [`05`](tecnica/05-texto-fuente-fb.md)
   y [`06`](tecnica/06-rendimiento-tests-limites.md).
 - [`estructura.md`](estructura.md): árbol, módulos y reglas de dependencia.
-- En el workspace, `repos/kernel-tests/qemu/README.md` y el `xtask` documentan
+- En el workspace, `repos/tests/qemu/README.md` y el `xtask` documentan
   el arranque, el screenshot y sus requisitos.
 
 Al cambiar este repo:

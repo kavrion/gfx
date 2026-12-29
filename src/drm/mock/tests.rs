@@ -2,19 +2,19 @@ use crate::drm::*;
 
 use super::MockDrm;
 
-fn fb2(width: u32, height: u32, pitch: u32, handle: u32) -> DrmModeFbCmd2 {
-    DrmModeFbCmd2 {
+fn fb2(width: u32, height: u32, pitch: u32, handle: u32) -> FramebufferDesc2 {
+    FramebufferDesc2 {
         width,
         height,
-        pixel_format: DRM_FORMAT_XRGB8888,
+        pixel_format: DisplayFormat::Xrgb8888,
         handles: [handle, 0, 0, 0],
         pitches: [pitch, 0, 0, 0],
-        ..DrmModeFbCmd2::default()
+        ..FramebufferDesc2::default()
     }
 }
 
-fn legacy_fb(width: u32, height: u32, pitch: u32, handle: u32) -> DrmModeFbCmd {
-    DrmModeFbCmd {
+fn legacy_fb(width: u32, height: u32, pitch: u32, handle: u32) -> FramebufferDesc {
+    FramebufferDesc {
         fb_id: 0,
         width,
         height,
@@ -71,11 +71,11 @@ fn dumb_allocation_aligns_pitch_and_enforces_dimension_limits() {
         Err(DrmError::InvalidArgument)
     );
     assert_eq!(
-        drm.create_dumb(DumbBuffer::new(DRM_MAX_DUMB_WIDTH + 1, 1, 32)),
+        drm.create_dumb(DumbBuffer::new(MAX_DUMB_WIDTH + 1, 1, 32)),
         Err(DrmError::InvalidArgument)
     );
     assert_eq!(
-        drm.create_dumb(DumbBuffer::new(1, DRM_MAX_DUMB_HEIGHT + 1, 32)),
+        drm.create_dumb(DumbBuffer::new(1, MAX_DUMB_HEIGHT + 1, 32)),
         Err(DrmError::InvalidArgument)
     );
 
@@ -87,8 +87,8 @@ fn dumb_allocation_aligns_pitch_and_enforces_dimension_limits() {
     assert_eq!(drm.dumb_bytes(dumb.handle).unwrap().len(), 896);
 
     let max_width = drm.create_dumb(DumbBuffer::new(4096, 1, 32)).unwrap();
-    assert_eq!(max_width.pitch, DRM_MAX_DUMB_PITCH);
-    assert_eq!(max_width.size, u64::from(DRM_MAX_DUMB_PITCH));
+    assert_eq!(max_width.pitch, MAX_DUMB_PITCH);
+    assert_eq!(max_width.size, u64::from(MAX_DUMB_PITCH));
     let max_height = drm.create_dumb(DumbBuffer::new(1, 4096, 32)).unwrap();
     assert_eq!(max_height.pitch, 64);
     assert_eq!(max_height.size, 64 * 4096);
@@ -104,10 +104,10 @@ fn dumb_budget_and_handle_table_report_enospc() {
     );
 
     let mut table = MockDrm::with_budget(u64::MAX);
-    for _ in 0..DRM_MAX_DUMB_HANDLES {
+    for _ in 0..MAX_DUMB_HANDLES {
         assert!(table.create_dumb(DumbBuffer::new(1, 1, 32)).is_ok());
     }
-    assert_eq!(table.dumb_count(), DRM_MAX_DUMB_HANDLES);
+    assert_eq!(table.dumb_count(), MAX_DUMB_HANDLES);
     assert_eq!(
         table.create_dumb(DumbBuffer::new(1, 1, 32)),
         Err(DrmError::NoSpace)
@@ -152,7 +152,7 @@ fn framebuffer_add_get_and_remove() {
     assert_eq!(reply.fb_id, fb_id);
     assert_eq!(reply.width, 640);
     assert_eq!(reply.height, 480);
-    assert_eq!(reply.pixel_format, DRM_FORMAT_XRGB8888);
+    assert_eq!(reply.pixel_format, DisplayFormat::Xrgb8888);
     assert_eq!(reply.handles[0], dumb.handle);
     assert_eq!(reply.pitches[0], dumb.pitch);
 
@@ -167,10 +167,11 @@ fn framebuffer_add_get_and_remove() {
     assert_eq!(legacy.handle, dumb.handle);
 
     let mut bad = request;
-    bad.pixel_format = 0x3631_4752; // DRM_FORMAT_RGB565: unsupported format
+    bad.flags = FramebufferFlags(8);
     assert_eq!(drm.add_fb2(bad), Err(DrmError::InvalidArgument));
-    bad.pixel_format = DRM_FORMAT_ARGB8888;
-    let argb_id = drm.add_fb2(bad).unwrap();
+    let mut argb = request;
+    argb.pixel_format = DisplayFormat::Argb8888;
+    let argb_id = drm.add_fb2(argb).unwrap();
     let mut bad = request;
     bad.pitches[0] += 64;
     assert_eq!(drm.add_fb2(bad), Err(DrmError::InvalidArgument));
@@ -178,7 +179,7 @@ fn framebuffer_add_get_and_remove() {
     bad.offsets[1] = 4;
     assert_eq!(drm.add_fb2(bad), Err(DrmError::InvalidArgument));
     let mut bad = request;
-    bad.modifier[0] = 1;
+    bad.modifier[0] = FormatModifier(1);
     assert_eq!(drm.add_fb2(bad), Err(DrmError::InvalidArgument));
     let mut bad = request;
     bad.fb_id = 7;
@@ -298,10 +299,10 @@ fn page_flip_updates_scanout_and_fence() {
     assert_eq!(drm.vblank_sequence(), 1);
 
     let mut event = PageFlip::new(MOCK_CRTC_ID, second_fb, 0);
-    event.flags = DRM_MODE_PAGE_FLIP_EVENT;
+    event.flags = PageFlipFlags::EVENT;
     assert_eq!(drm.page_flip(event), Err(DrmError::NotSupported));
     let mut unknown_flag = PageFlip::new(MOCK_CRTC_ID, second_fb, 0);
-    unknown_flag.flags = 0x40;
+    unknown_flag.flags = PageFlipFlags(0x40);
     assert_eq!(drm.page_flip(unknown_flag), Err(DrmError::InvalidArgument));
     assert_eq!(
         drm.page_flip(PageFlip::new(99, second_fb, 0)),
@@ -341,9 +342,9 @@ fn getresources_supports_the_two_call_pattern() {
     assert_eq!(info.count_connectors, 1);
     assert_eq!(info.count_encoders, 1);
     assert_eq!(info.min_width, 1);
-    assert_eq!(info.max_width, DRM_MAX_DUMB_WIDTH);
+    assert_eq!(info.max_width, MAX_DUMB_WIDTH);
     assert_eq!(info.min_height, 1);
-    assert_eq!(info.max_height, DRM_MAX_DUMB_HEIGHT);
+    assert_eq!(info.max_height, MAX_DUMB_HEIGHT);
 
     let mode = drm.mode();
     create_fb(&mut drm, mode.width, mode.height);
@@ -376,11 +377,11 @@ fn connector_reports_mode_and_encoder() {
     assert_eq!(empty.encoder_count, 1);
     assert_eq!(empty.mode_count, 1);
     assert_eq!(empty.props_count, 0);
-    assert_eq!(empty.connector_type, DRM_MODE_CONNECTOR_VIRTUAL);
+    assert_eq!(empty.connector_type, ConnectorType::Virtual);
     assert!(empty.is_connected());
 
     let mut encoders = [0u32; 1];
-    let mut modes = [DrmModeModeInfo::default(); 1];
+    let mut modes = [DisplayMode::default(); 1];
     let info = drm
         .get_connector(MOCK_CONNECTOR_ID, &mut encoders, &mut modes)
         .unwrap();
@@ -389,7 +390,7 @@ fn connector_reports_mode_and_encoder() {
     assert_eq!(modes[0].name_bytes(), b"1024x768");
     assert_eq!(modes[0].geometry(), (1024, 768, 60));
     assert_eq!(KmsMode::from(modes[0]), drm.mode());
-    assert_ne!(modes[0].type_ & DRM_MODE_TYPE_PREFERRED, 0);
+    assert!(modes[0].mode_type.contains(ModeType::PREFERRED));
     assert_eq!(
         drm.get_connector(99, &mut encoders, &mut modes),
         Err(DrmError::NotFound)
@@ -402,13 +403,24 @@ fn version_caps_master_and_auth() {
     let version = drm.version();
     assert_eq!(version, DriverVersion::KAVRION);
     assert_eq!(version.name, "kavrion");
-    assert_eq!(drm.get_cap(DRM_CAP_DUMB_BUFFER), Ok(1));
-    assert_eq!(drm.get_cap(DRM_CAP_DUMB_PREFERRED_DEPTH), Ok(24));
-    assert_eq!(drm.get_cap(DRM_CAP_DUMB_PREFER_SHADOW), Ok(0));
-    assert_eq!(drm.get_cap(DRM_CAP_ASYNC_PAGE_FLIP), Ok(0));
-    assert_eq!(drm.get_cap(0xdead), Err(DrmError::InvalidArgument));
-    assert_eq!(drm.dumb_limits().max_width, DRM_MAX_DUMB_WIDTH);
-    assert_eq!(drm.dumb_limits().pitch_alignment, DRM_DUMB_PITCH_ALIGN);
+    assert_eq!(
+        drm.get_cap(Capability::DumbBuffer),
+        Ok(CapValue::Bool(true))
+    );
+    assert_eq!(
+        drm.get_cap(Capability::DumbPreferredDepth),
+        Ok(CapValue::Count(24))
+    );
+    assert_eq!(
+        drm.get_cap(Capability::DumbPreferShadow),
+        Ok(CapValue::Bool(false))
+    );
+    assert_eq!(
+        drm.get_cap(Capability::AsyncPageFlip),
+        Ok(CapValue::Bool(false))
+    );
+    assert_eq!(drm.dumb_limits().max_width, MAX_DUMB_WIDTH);
+    assert_eq!(drm.dumb_limits().pitch_alignment, DUMB_PITCH_ALIGN);
 
     assert!(!drm.is_master());
     drm.set_master().unwrap();
@@ -423,45 +435,34 @@ fn version_caps_master_and_auth() {
 fn wait_vblank_is_an_immediate_stub() {
     let mut drm = MockDrm::new();
     let reply = drm
-        .wait_vblank(DrmWaitVblankRequest {
-            type_: DRM_VBLANK_RELATIVE,
+        .wait_vblank(VblankRequest {
+            kind: VblankKind::Relative,
             sequence: 0,
             signal: 0,
+            event: false,
         })
         .unwrap();
-    assert_eq!(reply.type_, DRM_VBLANK_RELATIVE);
+    assert_eq!(reply.kind, VblankKind::Relative);
     assert_eq!(reply.sequence, 0);
     assert_eq!(reply.tval_sec, 0);
 
     enable_scanout(&mut drm);
     let reply = drm
-        .wait_vblank(DrmWaitVblankRequest {
-            type_: DRM_VBLANK_RELATIVE,
+        .wait_vblank(VblankRequest {
+            kind: VblankKind::Relative,
             sequence: 1,
             signal: 0,
+            event: false,
         })
         .unwrap();
     assert_eq!(reply.sequence, 1);
-    assert_eq!(
-        drm.wait_vblank(DrmWaitVblankRequest {
-            type_: DRM_VBLANK_RELATIVE | DRM_VBLANK_EVENT,
-            sequence: 0,
+    let absolute = drm
+        .wait_vblank(VblankRequest {
+            kind: VblankKind::Absolute,
+            sequence: 9,
             signal: 0,
-        }),
-        Err(DrmError::NotSupported)
-    );
-}
-
-#[test]
-fn unsupported_ioctls_are_not_advertised() {
-    assert!(is_supported(DRM_IOCTL_VERSION));
-    assert!(is_supported(DRM_IOCTL_MODE_ADDFB2));
-    assert!(is_supported(DRM_IOCTL_MODE_GETFB2));
-    assert!(is_supported(DRM_IOCTL_MODE_ATOMIC));
-    assert!(is_supported(DRM_IOCTL_SET_CLIENT_CAP));
-    assert!(!is_supported(DRM_IOCTL_MODE_CREATE_LEASE));
-    assert!(!is_supported(DRM_IOCTL_PRIME_HANDLE_TO_FD));
-    assert!(is_supported(DRM_IOCTL_SYNCOBJ_CREATE));
-    assert!(!is_supported(DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD));
-    assert_eq!(DrmError::NotSupported.errno(), 25);
+            event: false,
+        })
+        .unwrap();
+    assert_eq!(absolute.sequence, 9);
 }

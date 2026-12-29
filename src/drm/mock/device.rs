@@ -10,24 +10,26 @@ impl DrmDevice for MockDrm {
         DriverVersion::KAVRION
     }
 
-    fn get_cap(&self, capability: u64) -> Result<u64, DrmError> {
+    fn get_cap(&self, capability: Capability) -> Result<CapValue, DrmError> {
         match capability {
-            DRM_CAP_DUMB_BUFFER => Ok(1),
-            DRM_CAP_DUMB_PREFERRED_DEPTH => Ok(24),
-            DRM_CAP_VBLANK_HIGH_CRTC
-            | DRM_CAP_DUMB_PREFER_SHADOW
-            | DRM_CAP_PRIME
-            | DRM_CAP_TIMESTAMP_MONOTONIC
-            | DRM_CAP_ASYNC_PAGE_FLIP
-            | DRM_CAP_CURSOR_WIDTH
-            | DRM_CAP_CURSOR_HEIGHT
-            | DRM_CAP_ADDFB2_MODIFIERS
-            | DRM_CAP_PAGE_FLIP_TARGET
-            | DRM_CAP_CRTC_IN_VBLANK_EVENT
-            | DRM_CAP_SYNCOBJ
-            | DRM_CAP_SYNCOBJ_TIMELINE
-            | DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP => Ok(0),
-            _ => Err(DrmError::InvalidArgument),
+            Capability::DumbBuffer => Ok(CapValue::Bool(true)),
+            Capability::DumbPreferredDepth => Ok(CapValue::Count(24)),
+            Capability::Prime => Ok(CapValue::Prime {
+                import: false,
+                export: false,
+            }),
+            Capability::VblankHighCrtc
+            | Capability::DumbPreferShadow
+            | Capability::TimestampMonotonic
+            | Capability::AsyncPageFlip
+            | Capability::CursorWidth
+            | Capability::CursorHeight
+            | Capability::AddFb2Modifiers
+            | Capability::PageFlipTarget
+            | Capability::CrtcInVblankEvent
+            | Capability::Syncobj
+            | Capability::SyncobjTimeline
+            | Capability::AtomicAsyncPageFlip => Ok(CapValue::Bool(false)),
         }
     }
 
@@ -78,9 +80,9 @@ impl DrmDevice for MockDrm {
             count_connectors: 1,
             count_encoders: 1,
             min_width: 1,
-            max_width: DRM_MAX_DUMB_WIDTH,
+            max_width: MAX_DUMB_WIDTH,
             min_height: 1,
-            max_height: DRM_MAX_DUMB_HEIGHT,
+            max_height: MAX_DUMB_HEIGHT,
         }
     }
 
@@ -104,7 +106,7 @@ impl DrmDevice for MockDrm {
         }
         Ok(EncoderInfo {
             id: MOCK_ENCODER_ID,
-            encoder_type: DRM_MODE_ENCODER_VIRTUAL,
+            encoder_type: EncoderType::Virtual,
             crtc_id: if self.scanout.enabled {
                 MOCK_CRTC_ID
             } else {
@@ -119,7 +121,7 @@ impl DrmDevice for MockDrm {
         &self,
         connector_id: u32,
         encoders: &mut [u32],
-        modes: &mut [DrmModeModeInfo],
+        modes: &mut [DisplayMode],
     ) -> Result<ConnectorInfo, DrmError> {
         if connector_id != MOCK_CONNECTOR_ID {
             return Err(DrmError::NotFound);
@@ -133,9 +135,9 @@ impl DrmDevice for MockDrm {
         Ok(ConnectorInfo {
             id: MOCK_CONNECTOR_ID,
             encoder_id: MOCK_ENCODER_ID,
-            connector_type: DRM_MODE_CONNECTOR_VIRTUAL,
+            connector_type: ConnectorType::Virtual,
             connector_type_id: 1,
-            connection: DRM_MODE_CONNECTED,
+            connection: ConnectionState::Connected,
             mm_width: 0,
             mm_height: 0,
             subpixel: 0,
@@ -151,21 +153,20 @@ impl DrmDevice for MockDrm {
         }
         if request.width == 0
             || request.height == 0
-            || request.width > DRM_MAX_DUMB_WIDTH
-            || request.height > DRM_MAX_DUMB_HEIGHT
+            || request.width > MAX_DUMB_WIDTH
+            || request.height > MAX_DUMB_HEIGHT
         {
             return Err(DrmError::InvalidArgument);
         }
-        if self.dumbs.len() >= DRM_MAX_DUMB_HANDLES {
+        if self.dumbs.len() >= MAX_DUMB_HANDLES {
             return Err(DrmError::NoSpace);
         }
         let pitch = dumb_pitch(request.width).ok_or(DrmError::InvalidArgument)?;
-        if pitch > DRM_MAX_DUMB_PITCH {
+        if pitch > MAX_DUMB_PITCH {
             return Err(DrmError::InvalidArgument);
         }
         let size = u64::from(pitch) * u64::from(request.height);
-        if size > DRM_MAX_DUMB_BYTES || self.total_bytes.saturating_add(size) > self.max_total_bytes
-        {
+        if size > MAX_DUMB_BYTES || self.total_bytes.saturating_add(size) > self.max_total_bytes {
             return Err(DrmError::NoSpace);
         }
         let handle = self.next_handle;
@@ -197,7 +198,7 @@ impl DrmDevice for MockDrm {
         let dumb = &mut self.dumbs[index];
         dumb.mappings = dumb.mappings.saturating_add(1);
         let slot = u64::from(handle.saturating_sub(1));
-        Ok(MMAP_OFFSET_BASE + slot * DRM_MAX_DUMB_BYTES)
+        Ok(MMAP_OFFSET_BASE + slot * MAX_DUMB_BYTES)
     }
 
     fn destroy_dumb(&mut self, handle: u32) -> Result<(), DrmError> {
@@ -210,12 +211,12 @@ impl DrmDevice for MockDrm {
         Ok(())
     }
 
-    fn add_fb2(&mut self, request: DrmModeFbCmd2) -> Result<u32, DrmError> {
+    fn add_fb2(&mut self, request: FramebufferDesc2) -> Result<u32, DrmError> {
         if request.fb_id != 0
-            || request.flags != 0
+            || !request.flags.is_empty()
             || !matches!(
                 request.pixel_format,
-                DRM_FORMAT_XRGB8888 | DRM_FORMAT_ARGB8888
+                DisplayFormat::Xrgb8888 | DisplayFormat::Argb8888
             )
         {
             return Err(DrmError::InvalidArgument);
@@ -224,7 +225,10 @@ impl DrmDevice for MockDrm {
             || request.handles[1..].iter().any(|handle| *handle != 0)
             || request.pitches[1..].iter().any(|pitch| *pitch != 0)
             || request.offsets.iter().any(|offset| *offset != 0)
-            || request.modifier.iter().any(|modifier| *modifier != 0)
+            || request
+                .modifier
+                .iter()
+                .any(|modifier| *modifier != FormatModifier::LINEAR)
         {
             return Err(DrmError::InvalidArgument);
         }
@@ -240,21 +244,21 @@ impl DrmDevice for MockDrm {
         )
     }
 
-    fn get_fb2(&self, fb_id: u32) -> Result<DrmModeFbCmd2, DrmError> {
+    fn get_fb2(&self, fb_id: u32) -> Result<FramebufferDesc2, DrmError> {
         let index = self.find_fb_index(fb_id).ok_or(DrmError::NotFound)?;
         let fb = self.fbs[index];
-        Ok(DrmModeFbCmd2 {
+        Ok(FramebufferDesc2 {
             fb_id: fb.id,
             width: fb.width,
             height: fb.height,
             pixel_format: fb.format,
             handles: [fb.handle, 0, 0, 0],
             pitches: [fb.pitch, 0, 0, 0],
-            ..DrmModeFbCmd2::default()
+            ..FramebufferDesc2::default()
         })
     }
 
-    fn add_fb(&mut self, request: DrmModeFbCmd) -> Result<u32, DrmError> {
+    fn add_fb(&mut self, request: FramebufferDesc) -> Result<u32, DrmError> {
         if request.fb_id != 0
             || request.bpp != 32
             || (request.depth != 24 && request.depth != 32)
@@ -267,15 +271,15 @@ impl DrmDevice for MockDrm {
             request.width,
             request.height,
             request.pitch,
-            DRM_FORMAT_XRGB8888,
+            DisplayFormat::Xrgb8888,
             request.handle,
         )
     }
 
-    fn get_fb(&self, fb_id: u32) -> Result<DrmModeFbCmd, DrmError> {
+    fn get_fb(&self, fb_id: u32) -> Result<FramebufferDesc, DrmError> {
         let index = self.find_fb_index(fb_id).ok_or(DrmError::NotFound)?;
         let fb = self.fbs[index];
-        Ok(DrmModeFbCmd {
+        Ok(FramebufferDesc {
             fb_id: fb.id,
             width: fb.width,
             height: fb.height,
@@ -347,10 +351,10 @@ impl DrmDevice for MockDrm {
         if flip.crtc_id != MOCK_CRTC_ID {
             return Err(DrmError::NotFound);
         }
-        if flip.flags & !DRM_MODE_PAGE_FLIP_FLAGS != 0 {
-            return Err(DrmError::InvalidArgument);
-        }
-        if flip.flags != 0 {
+        if !flip.flags.is_empty() {
+            if flip.flags.raw() & !PageFlipFlags::ALL.raw() != 0 {
+                return Err(DrmError::InvalidArgument);
+            }
             return Err(DrmError::NotSupported);
         }
         if !self.scanout.enabled {
@@ -368,21 +372,15 @@ impl DrmDevice for MockDrm {
         Ok(())
     }
 
-    fn wait_vblank(
-        &mut self,
-        request: DrmWaitVblankRequest,
-    ) -> Result<DrmWaitVblankReply, DrmError> {
-        if request.type_ != DRM_VBLANK_ABSOLUTE && request.type_ != DRM_VBLANK_RELATIVE {
-            return Err(DrmError::NotSupported);
-        }
-        let sequence = if request.type_ == DRM_VBLANK_ABSOLUTE {
-            self.vblank_sequence.max(u64::from(request.sequence))
-        } else {
-            self.vblank_sequence
-                .saturating_add(u64::from(request.sequence))
+    fn wait_vblank(&mut self, request: VblankRequest) -> Result<VblankReply, DrmError> {
+        let sequence = match request.kind {
+            VblankKind::Absolute => self.vblank_sequence.max(u64::from(request.sequence)),
+            VblankKind::Relative => self
+                .vblank_sequence
+                .saturating_add(u64::from(request.sequence)),
         };
-        Ok(DrmWaitVblankReply {
-            type_: request.type_,
+        Ok(VblankReply {
+            kind: request.kind,
             sequence: sequence.min(u64::from(u32::MAX)) as u32,
             tval_sec: 0,
             tval_usec: 0,

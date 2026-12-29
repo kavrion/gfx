@@ -2,9 +2,19 @@
 
 Detalle canónico: [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.
 
+> **Actualización 2026-12-29:** la uAPI Linux DRM/KMS (números `_IOC`
+> `DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, codecs
+> y conversiones) se movió a `repos/abi-linux/src/dispatch/io/drm/`. Este crate
+> (`kernel-gfx`, 87 tests = 59 unit + 28 integración) conserva el modelo
+> neutral (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`,
+> `PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmDevice`, `MockDrm`,
+> `DrmError` sin errno). Las menciones a la uAPI de este documento describen el
+> contrato que implementa `abi-linux` sobre el modelo neutral.
+
 La uAPI se define para x86_64 Linux: números `_IOC` con dirección, tipo `'d'`,
 número y tamaño, más structs `repr(C)` con tests de `size_of`/`offset_of!`.
-Los punteros de usuario se modelan como `u64`; este crate nunca los dereferencia.
+Los punteros de usuario se modelan como `u64`; ni `kernel-gfx` ni el modelo
+neutral los dereferencian.
 
 | Grupo | ioctls | Estado |
 |---|---|---|
@@ -53,7 +63,8 @@ sencillos tipo `kmscube`/`modedb` (`modetest`) en su primera configuración:
 Lo que **no** cubre este crate (parte del glue de `kernel` ya lo implementa):
 
 - GBM, EGL y Mesa; el render node (`renderD128`) y PRIME/dma-buf con fds reales
-  los implementa el glue de `kernel/src/drm/` (`DRM_CAP_PRIME=IMPORT|EXPORT`).
+  los implementa el servicio de `kernel-services/src/drm/` con la uAPI de
+  `abi-linux` (`DRM_CAP_PRIME=IMPORT|EXPORT`).
 - Cursor, page-flip asíncrono, modifiers con tiling, leases operativas y
   syncobj operativo; la uAPI declara el vocabulario de sincronización pero el
   backend de `kernel` aún no lo hace operativo.
@@ -61,9 +72,9 @@ Lo que **no** cubre este crate (parte del glue de `kernel` ya lo implementa):
   implementa `PAGE_FLIP` con eventos `drm_event_vblank` y `CRTC_GET_SEQUENCE`.
 - Modos entrelazados, YUV, formatos exóticos o múltiples planos.
 - `GEM_CLOSE`/`GEM_FLINK`/`GEM_OPEN`, PRIME, planos/propiedades y `MODE_ATOMIC`
-  tienen números/structs en este crate y están implementados en
-  `kernel/src/drm/`; el mock de host sigue siendo el contrato mínimo de dumb
-  scanout.
+  tienen números/structs en `abi-linux/src/dispatch/io/drm/` y están
+  implementados sobre el modelo neutral (`kernel-gfx`) y `kernel-services/src/
+  drm/`; el mock de host sigue siendo el contrato mínimo de dumb scanout.
 
 Por tanto, el camino libdrm de `kmscube`/`modedb` para dumb buffers,
 `AddFB`/`AddFB2`, `SetCrtc` y flip está cubierto por el glue de `kernel`; su
@@ -71,18 +82,20 @@ bucle de page flip con evento usa los eventos vblank del kernel.
 
 ## Integración actual con `/dev/dri/card0` y `renderD128`
 
-El crate es puro; el glue implementado vive en `kernel/src/drm/` y el driver
-virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `kernel/src/drm/virtio.rs`
+El crate es puro; el glue implementado vive en `kernel-services/src/drm/` (con
+hooks `DrmIoctlHook`/`DrmEventCodec`), la uAPI en
+`abi-linux/src/dispatch/io/drm/` y el driver
+virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `kernel-services/src/drm/virtio.rs`
 (`kernel/src/virtio_gpu.rs`):
 
 1. Registra `226:0` (`/dev/dri/card0`, master solo root) y el render node
    `renderD128` (no master, operaciones GEM/dumb sin KMS) con permisos en
-   `kernel/src/drm/`. El backend es memoria/virtio-gpu y mantiene fallback
-   simpledrm GOP cuando no hay virtio-gpu.
-2. Despacha ioctls en `kernel/src/drm/ioctl.rs` comprobando
-   `drm::is_supported(request)` y los números de este crate; un request
-   desconocido o no soportado se responde con `DrmError::NotSupported`
-   (`ENOTTY`).
+   `kernel-services/src/drm/`. El backend es memoria/virtio-gpu y mantiene
+   fallback simpledrm GOP cuando no hay virtio-gpu.
+2. Despacha ioctls en `abi-linux/src/dispatch/io/drm/` comprobando los
+   números uAPI y traduciendo al modelo neutral `DrmDevice`/`DrmIoctlHook`; un
+   request desconocido o no soportado se responde con `DrmError::NotSupported`
+   (`ENOTTY` en `abi-linux`).
 3. Hace `copy_from_user` del struct `repr(C)` completo, valida tamaños y
    punteros, lo convierte a los tipos de alto nivel y llama al `DrmDevice`
    (backend de memoria o virtio-gpu).

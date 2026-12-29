@@ -66,7 +66,7 @@ bytes/acciones, llama a los widgets, marca damage y presenta.
 
 ## Presentación en userland (F4.3 → DRM)
 
-Ruta implementada por `repos/kernel-tests/userland/compositor.rs` sin cambios
+Ruta implementada por `repos/tests/userland/compositor.rs` sin cambios
 en este crate:
 
 1. Crear el `Compositor` con la geometría del modo (`KmsMode`).

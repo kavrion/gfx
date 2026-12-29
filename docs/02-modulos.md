@@ -12,10 +12,12 @@ Detalle canónico: [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-frameb
 | `fb_surface` | `FbSurface`: blitting de glifos, cursor y scroll de banda sobre `Framebuffer` |
 | `rect` | intersección/unión/contains |
 | `damage` | coalescencia de rectángulos sucios |
-| `drm` | números ioctl x86_64, structs `repr(C)`, trait `DrmDevice` y `MockDrm` con scanout de dumb buffers |
-| `input` | `InputEvent` (24 B), `EventType`, key codes, modifiers, `EventQueue` de 256, keymap ASCII, `terminal_key`/`KeySequence` y acciones |
+| `drm` | modelo neutral DRM/KMS (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmError`), trait `DrmDevice` y `MockDrm` con scanout de dumb buffers; la uAPI/ioctls Linux viven en `abi-linux/src/dispatch/io/drm/` |
+| `input` | `InputEvent` neutral (sin layout Linux), `EventType` semántico, códigos internos hardware, modifiers, `EventQueue` de 256, keymap ASCII, `terminal_key`/`KeySequence` y acciones; la uAPI evdev (`input_event` 24 B, `EVIOC*`, `EV_*`) vive en `abi-linux/src/dispatch/io/input/` |
 | `compositor` | `Surface`, `Window` decorada y `Compositor` z-order con damage; `Terminal`, `Editor`, `Monitor` y `draw_text` |
 
-`drm` se organiza en `src/drm.rs` (trait, errores, límites y tipos de alto
-nivel), `src/drm/ioctl.rs` (números y direcciones), `src/drm/uapi.rs` (structs
-`repr(C)`) y `src/drm/mock.rs` + `src/drm/mock/device.rs` (dispositivo mock).
+`drm` se organiza en `src/drm.rs` (trait y reexports), `src/drm/model/`
+(`types`, `mode`, `framebuffer` neutrales) y `src/drm/mock.rs` +
+`src/drm/mock/device.rs` (dispositivo mock). La uAPI Linux se movió a
+`abi-linux/src/dispatch/io/drm/` (`uapi.rs`, `ioctl_numbers.rs`, `convert.rs`,
+`gem/kms/props/atomic/syncobj/wire/user.rs`).

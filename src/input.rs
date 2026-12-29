@@ -1,20 +1,43 @@
-//! Input events, evdev key codes, a bounded event queue and key helpers.
+//! Neutral input events, input code tables, a bounded event queue and key
+//! helpers.
+//!
+//! The key, button, relative and absolute code values declared here form
+//! Kavrion's internal input code space. The values match the hardware
+//! protocols consumed by the kernel input drivers (virtio-input, PS/2 and
+//! HID/xHCI report the same numeric codes) and are therefore treated as a
+//! neutral hardware contract; Linux-specific event layouts, ioctl numbers and
+//! `EV_*`/`KEY_*` UAPI constants live in the `abi-linux` personality, which
+//! translates between this code space and Linux userspace.
 
-/// evdev event types.
-#[repr(u16)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Neutral input event kind.
+///
+/// `as_u16`/`from_u16` translate the kind to and from the internal input code
+/// space (the hardware protocol event-type selector). Key and button events
+/// share the same internal type selector; they differ in their code range
+/// (`button::BASE` and above are buttons).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EventType {
-    Syn = 0,
-    Key = 1,
-    Rel = 2,
-    Abs = 3,
-    Msc = 4,
-    Sw = 5,
-    Led = 17,
+    #[default]
+    Syn,
+    Key,
+    Button,
+    Rel,
+    Abs,
+    Msc,
+    Sw,
+    Led,
+    Snd,
+    Rep,
+    Ff,
+    /// Unknown hardware event type, preserved for diagnostics.
+    Other(u16),
 }
 
+/// First button/pointer code in the internal input code space.
+pub const BUTTON_CODE_BASE: u16 = 0x100;
+
 impl EventType {
-    /// Decode a raw evdev type.
+    /// Decode a raw hardware event type (without a code).
     pub const fn from_u16(value: u16) -> Option<Self> {
         match value {
             0 => Some(Self::Syn),
@@ -24,16 +47,43 @@ impl EventType {
             4 => Some(Self::Msc),
             5 => Some(Self::Sw),
             17 => Some(Self::Led),
+            18 => Some(Self::Snd),
+            20 => Some(Self::Rep),
+            21 => Some(Self::Ff),
             _ => None,
         }
     }
 
+    /// Decode a raw hardware event type and code into a neutral kind.
+    pub const fn from_raw(type_: u16, code: u16) -> Self {
+        if let Some(kind) = Self::from_u16(type_) {
+            if matches!(kind, Self::Key) && code >= BUTTON_CODE_BASE {
+                return Self::Button;
+            }
+            return kind;
+        }
+        Self::Other(type_)
+    }
+
+    /// Encode the kind into the internal hardware type selector.
     pub const fn as_u16(self) -> u16 {
-        self as u16
+        match self {
+            Self::Syn => 0,
+            Self::Key | Self::Button => 1,
+            Self::Rel => 2,
+            Self::Abs => 3,
+            Self::Msc => 4,
+            Self::Sw => 5,
+            Self::Led => 17,
+            Self::Snd => 18,
+            Self::Rep => 20,
+            Self::Ff => 21,
+            Self::Other(value) => value,
+        }
     }
 }
 
-/// `EV_SYN` codes.
+/// Synchronization event codes (`SYN_*` in the internal code space).
 pub mod syn {
     pub const SYN_REPORT: u16 = 0;
     pub const SYN_CONFIG: u16 = 1;
@@ -41,20 +91,23 @@ pub mod syn {
     pub const SYN_DROPPED: u16 = 3;
 }
 
-/// `EV_KEY` values.
+/// Key/button state values carried in [`InputEvent::value`].
 pub mod key_state {
     pub const RELEASE: i32 = 0;
     pub const PRESS: i32 = 1;
     pub const REPEAT: i32 = 2;
 }
 
-/// A Linux `input_event` (24 bytes on x86_64).
-#[repr(C)]
+/// Neutral input event.
+///
+/// Timestamps are stored as seconds/microseconds in the input queue; the ABI
+/// personality renders them in the Linux `input_event` layout. This type has
+/// no external ABI layout of its own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputEvent {
     pub sec: i64,
     pub usec: i64,
-    pub type_: u16,
+    pub kind: EventType,
     pub code: u16,
     pub value: i32,
 }
@@ -63,45 +116,45 @@ impl InputEvent {
     pub const EMPTY: Self = Self {
         sec: 0,
         usec: 0,
-        type_: 0,
+        kind: EventType::Syn,
         code: 0,
         value: 0,
     };
 
-    pub const fn new(type_: EventType, code: u16, value: i32) -> Self {
+    pub const fn new(kind: EventType, code: u16, value: i32) -> Self {
         Self {
             sec: 0,
             usec: 0,
-            type_: type_ as u16,
+            kind,
             code,
             value,
         }
     }
 
-    /// Build an event from an untrusted/raw evdev type.
+    /// Build an event from an untrusted/raw hardware event type.
     pub const fn raw(type_: u16, code: u16, value: i32) -> Self {
         Self {
             sec: 0,
             usec: 0,
-            type_,
+            kind: EventType::from_raw(type_, code),
             code,
             value,
         }
     }
 
-    /// Replace the timestamp while preserving type/code/value.
+    /// Replace the timestamp while preserving kind/code/value.
     pub const fn stamped(mut self, sec: i64, usec: i64) -> Self {
         self.sec = sec;
         self.usec = usec;
         self
     }
 
-    pub const fn is(&self, type_: EventType, code: u16) -> bool {
-        self.type_ == type_ as u16 && self.code == code
+    pub fn is(&self, kind: EventType, code: u16) -> bool {
+        self.kind == kind && self.code == code
     }
 }
 
-/// Keyboard key codes used by the shell/compositor.
+/// Keyboard key codes in the internal input code space.
 pub mod key {
     pub const ESC: u16 = 1;
     pub const DIGIT_1: u16 = 2;
@@ -195,6 +248,32 @@ pub mod key {
     pub const PAGE_DOWN: u16 = 109;
     pub const INSERT: u16 = 110;
     pub const DELETE: u16 = 111;
+}
+
+/// Pointer button codes in the internal input code space.
+pub mod button {
+    pub use super::BUTTON_CODE_BASE as BASE;
+    pub const LEFT: u16 = 0x110;
+    pub const RIGHT: u16 = 0x111;
+    pub const MIDDLE: u16 = 0x112;
+    pub const TOUCH: u16 = 0x14a;
+}
+
+/// Relative axis codes in the internal input code space.
+pub mod rel {
+    pub const X: u16 = 0x00;
+    pub const Y: u16 = 0x01;
+    pub const WHEEL: u16 = 0x08;
+}
+
+/// Absolute axis codes in the internal input code space.
+pub mod abs {
+    pub const X: u16 = 0x00;
+    pub const Y: u16 = 0x01;
+    pub const MT_SLOT: u16 = 0x2f;
+    pub const MT_FIRST: u16 = 0x2f;
+    pub const MT_LAST: u16 = 0x3d;
+    pub const MAX: u16 = 0x3f;
 }
 
 /// Modifier state.
@@ -407,7 +486,7 @@ impl EventQueue {
     }
 
     fn track(&mut self, event: InputEvent) {
-        if event.type_ == EventType::Syn.as_u16() {
+        if event.kind == EventType::Syn {
             if event.code == syn::SYN_REPORT {
                 self.pending = false;
                 self.batches = self.batches.saturating_add(1);
@@ -417,7 +496,7 @@ impl EventQueue {
             return;
         }
         self.pending = true;
-        if event.type_ != EventType::Key.as_u16() {
+        if event.kind != EventType::Key && event.kind != EventType::Button {
             return;
         }
         let Some(modifier) = modifier_for_key(event.code) else {
@@ -440,7 +519,7 @@ impl EventQueue {
             event: InputEvent {
                 sec: self.now_sec,
                 usec: self.now_usec,
-                type_: EventType::Syn.as_u16(),
+                kind: EventType::Syn,
                 code: syn::SYN_DROPPED,
                 value: 0,
             },
@@ -704,12 +783,6 @@ pub const fn key_action(code: u16, modifiers: Modifiers) -> Option<KeyAction> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn input_event_layout() {
-        assert_eq!(core::mem::size_of::<InputEvent>(), 24);
-        assert_eq!(core::mem::offset_of!(InputEvent, type_), 16);
-    }
 
     #[test]
     fn key_codes() {

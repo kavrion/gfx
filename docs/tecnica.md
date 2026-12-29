@@ -1,8 +1,12 @@
 # kernel-gfx — documentación técnica
 
-**Versión:** 0.5 · **Estado:** primitivas F4, renderizador de texto F4.0,
-uAPI DRM/KMS F4.1 M3, entrada F4.2 y compositor software F4.3 core
-implementados y testeados en host
+**Versión:** 0.6 · **Estado:** primitivas F4, renderizador de texto F4.0,
+modelo neutral DRM/KMS F4.1 M3, entrada neutral F4.2 y compositor software
+F4.3 core implementados y testeados en host; **59 unit + 28 integración = 87
+tests**. La uAPI Linux DRM/input (`DRM_IOCTL_*`, `drm_*`, `DRM_*`,
+`input_event` 24 B, `EVIOC*`, `EV_*`, codecs y conversiones) vive en
+`abi-linux/src/dispatch/io/{drm,input}/`; este crate conserva solo el modelo
+neutral y los códigos internos hardware.
 
 Este archivo es el índice de la documentación técnica. El contenido de diseño
 vive en `docs/tecnica/`, una página por tema; cada página conserva la

@@ -91,7 +91,7 @@ fn overflow_drops_new_events_and_marks_syn_dropped() {
     assert_eq!(read.count, 1);
     assert!(read.syn_dropped);
     assert_eq!(out[0].who, 7);
-    assert_eq!(out[0].event.type_, EventType::Syn.as_u16());
+    assert_eq!(out[0].event.kind, EventType::Syn);
     assert_eq!(out[0].event.code, syn::SYN_DROPPED);
     assert_eq!(out[0].event.sec, 12);
     assert_eq!(out[0].event.usec, 34);
