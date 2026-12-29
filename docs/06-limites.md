@@ -26,7 +26,7 @@ Límites del compositor (F4.3 core):
 - Sin escalado ni rotación; cada ventana copia su surface 1:1 al área cliente.
 - Sin backend DRM ni page flip dentro del compositor; `MockDrm`/`card0` y el
   glue de presentación viven fuera. El fixture F4.3
-  (`repos/kernel-tests/userland/compositor.rs`) es el consumidor real: compone
+  (`repos/tests/userland/compositor.rs`) es el consumidor real: compone
   640x400, copia con `pitch / 4` y presenta con `ADDFB2`/`SETCRTC`/`PAGE_FLIP`.
 - Sin plumbing de entrada: no hay lectura evdev, repetición de teclas ni foco
   automático; el llamador alimenta bytes o acciones.

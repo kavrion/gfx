@@ -257,8 +257,8 @@ Los e2e de framebuffer, screenshot e input no viven en este repo:
 
 ```bash
 cargo xtask screenshot
-bash repos/kernel-tests/qemu/boot-smoke.sh esp
-bash repos/kernel-tests/qemu/matrix-smoke.sh
+bash repos/tests/qemu/boot-smoke.sh esp
+bash repos/tests/qemu/matrix-smoke.sh
 ```
 
 | Comprobación | Qué valida | Relación con este crate |
@@ -334,7 +334,7 @@ crate; el trabajo gráfico pertenece a F4.
   [`04`](tecnica/04-compositor-damage.md), [`05`](tecnica/05-texto-fuente-fb.md)
   y [`06`](tecnica/06-rendimiento-tests-limites.md).
 - [`estructura.md`](estructura.md): árbol, módulos y reglas de dependencia.
-- En el workspace, `repos/kernel-tests/qemu/README.md` y el `xtask` documentan
+- En el workspace, `repos/tests/qemu/README.md` y el `xtask` documentan
   el arranque, el screenshot y sus requisitos.
 
 Al cambiar este repo:
