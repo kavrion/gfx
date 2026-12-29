@@ -6,7 +6,7 @@
 > (`struct input_event` de 24 B, `EVIOC*`, `EV_*`, `SYN_*`, `KEY_*`, codecs y
 > conversiones) vive en `repos/abi-linux/src/dispatch/io/input/`. El servicio
 > neutral (`InputDeviceOps`/`InputEventCodec`/`InputIoctlHook`) está en
-> `kernel-services/src/input/`; los drivers HID/virtio/PS2 emiten
+> `repos/services/src/input/`; los drivers HID/virtio/PS2 emiten
 > `InputEvent` neutral.
 
 Parte de la [documentación técnica](../tecnica.md) de kernel-gfx.

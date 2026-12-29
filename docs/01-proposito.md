@@ -19,7 +19,7 @@ compositor), no usa crates externos y aplica `#![forbid(unsafe_code)]`.
 
 ## Dependencias
 
-Ninguna. `kernel-gfx` no depende de `kernel-abi` ni `kernel-core`; los errores
+Ninguna. `kernel-gfx` no depende de `kavrion-abi` ni `kernel-core`; los errores
 del dominio son `GfxError`, `DrmError` y `GridError`. No usa crates externos.
 La fuente Terminus embebida es la única pieza con licencia distinta
 (OFL-1.1); ver `../NOTICE` y [`tecnica/05-texto-fuente-fb.md`](tecnica/05-texto-fuente-fb.md) §9.1.

@@ -63,7 +63,7 @@ sencillos tipo `kmscube`/`modedb` (`modetest`) en su primera configuración:
 Lo que **no** cubre este crate (parte del glue de `kernel` ya lo implementa):
 
 - GBM, EGL y Mesa; el render node (`renderD128`) y PRIME/dma-buf con fds reales
-  los implementa el servicio de `kernel-services/src/drm/` con la uAPI de
+  los implementa el servicio de `repos/services/src/drm/` con la uAPI de
   `abi-linux` (`DRM_CAP_PRIME=IMPORT|EXPORT`).
 - Cursor, page-flip asíncrono, modifiers con tiling, leases operativas y
   syncobj operativo; la uAPI declara el vocabulario de sincronización pero el
@@ -73,7 +73,7 @@ Lo que **no** cubre este crate (parte del glue de `kernel` ya lo implementa):
 - Modos entrelazados, YUV, formatos exóticos o múltiples planos.
 - `GEM_CLOSE`/`GEM_FLINK`/`GEM_OPEN`, PRIME, planos/propiedades y `MODE_ATOMIC`
   tienen números/structs en `abi-linux/src/dispatch/io/drm/` y están
-  implementados sobre el modelo neutral (`kernel-gfx`) y `kernel-services/src/
+  implementados sobre el modelo neutral (`kernel-gfx`) y `repos/services/src/
   drm/`; el mock de host sigue siendo el contrato mínimo de dumb scanout.
 
 Por tanto, el camino libdrm de `kmscube`/`modedb` para dumb buffers,
@@ -82,15 +82,15 @@ bucle de page flip con evento usa los eventos vblank del kernel.
 
 ## Integración actual con `/dev/dri/card0` y `renderD128`
 
-El crate es puro; el glue implementado vive en `kernel-services/src/drm/` (con
+El crate es puro; el glue implementado vive en `repos/services/src/drm/` (con
 hooks `DrmIoctlHook`/`DrmEventCodec`), la uAPI en
 `abi-linux/src/dispatch/io/drm/` y el driver
-virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `kernel-services/src/drm/virtio.rs`
-(`kernel/src/virtio_gpu.rs`):
+virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `repos/services/src/drm/virtio.rs`
+(`repos/services/src/virtio_gpu.rs`):
 
 1. Registra `226:0` (`/dev/dri/card0`, master solo root) y el render node
    `renderD128` (no master, operaciones GEM/dumb sin KMS) con permisos en
-   `kernel-services/src/drm/`. El backend es memoria/virtio-gpu y mantiene
+   `repos/services/src/drm/`. El backend es memoria/virtio-gpu y mantiene
    fallback simpledrm GOP cuando no hay virtio-gpu.
 2. Despacha ioctls en `abi-linux/src/dispatch/io/drm/` comprobando los
    números uAPI y traduciendo al modelo neutral `DrmDevice`/`DrmIoctlHook`; un

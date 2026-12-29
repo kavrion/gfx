@@ -30,4 +30,4 @@ hardware). Crate puro, sin I/O ni aceleración.
 
 Licencia: doble GPL-3.0-or-later o comercial Kavrion - X - Xscriptor; la tabla de glifos Terminus es OFL-1.1 (ver `NOTICE`).
 
-Workspace: parte del workspace de kernel; los crates entre repos usan dependencias `path` hermanas (`../kernel-*`).
+Workspace: parte del workspace de kernel; los crates entre repos usan dependencias `path` hermanas (`../abi`, `../boot`, ...).
