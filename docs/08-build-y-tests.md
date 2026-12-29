@@ -13,4 +13,4 @@ cargo clippy -p kernel-gfx --all-targets --offline -- -D warnings
 Los tests unitarios viven en cada módulo; los de integración, en `tests/`
 (`text_renderer.rs`, `fb_surface.rs`, `input_queue.rs` y `compositor.rs`, con
 `std` permitido). Los e2e de screenshot/input corresponden a
-`kernel-tests`/`xtask`.
+`repos/tests`/`xtask`.

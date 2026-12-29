@@ -13,7 +13,7 @@ ioctls; trabaja sobre descriptores y buffers del llamador.
 ## 2. Capa y dependencias
 
 - Capa: servicios gráficos (F4).
-- Depende de: **nada**. No hay `kernel-abi` ni `kernel-core` en
+- Depende de: **nada**. No hay `kavrion-abi` ni `kernel-core` en
   `Cargo.toml`; los errores del dominio son `GfxError`, `DrmError` y
   `GridError`.
 - Consumido por: `kernel`, que lo reexporta como `kernel::gfx`; el mapeo real
@@ -23,7 +23,7 @@ ioctls; trabaja sobre descriptores y buffers del llamador.
   `unsafe` ni siquiera por accidente. Los tests de host pueden usar `std`, pero
   tampoco usan `unsafe`.
 
-No añadir `kernel-abi`/`kernel-core` sin una necesidad real: el aislamiento
+No añadir `kavrion-abi`/`kernel-core` sin una necesidad real: el aislamiento
 actual permite testear el crate solo y evita acoplar tipos de pantalla al TCB.
 
 ## 3. Modelo

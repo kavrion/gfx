@@ -39,23 +39,23 @@ Linux están en `repos/abi-linux`).
 | `tests/compositor.rs` | 4 | pantalla→dumb con pitch, widgets en surfaces, damage sin pantalla completa y determinismo entre ejecuciones |
 
 No hay tests del kernel ni e2e en este repo; screenshot/input y la comprobación
-de píxeles pertenecen a `kernel-tests`/`xtask`.
+de píxeles pertenecen a `repos/tests`/`xtask`.
 
 ## 12. Limitaciones y próximos pasos
 
 - El driver DRM real, el registro de `card0`/`renderD128`, el ioctl dispatch,
-  la VMA de dispositivo y el mapping de framebuffer viven en `kernel-services/src/drm/`;
+  la VMA de dispositivo y el mapping de framebuffer viven en `repos/services/src/drm/`;
   `MockDrm` es el contrato probado en host de este crate.
 - El driver virtio-gpu 2D vive en `kernel-drivers::virtio_gpu` y
-  `kernel-services/src/drm/virtio.rs`; en este crate el flip del mock es síncrono, sin
+  `repos/services/src/drm/virtio.rs`; en este crate el flip del mock es síncrono, sin
   eventos ni vsync (`WAIT_VBLANK` no espera).
-- El servicio de `kernel-services/src/drm/` y la uAPI de `abi-linux` implementan atomic/planos/propiedades, eventos
+- El servicio de `repos/services/src/drm/` y la uAPI de `abi-linux` implementan atomic/planos/propiedades, eventos
   vblank, PRIME/dma-buf, GEM FLINK/OPEN/CLOSE y `renderD128`; GBM, EGL, Mesa,
   cursor, flip asíncrono, modifiers con tiling, syncobj operativo y leases
   operativas siguen fuera.
 - El protocolo virtio-input está en `kernel-drivers::virtio_input` y la capa
   evdev real (`/dev/input/event0`, `read`/`poll`/`EVIOC*`, grab/reloj) más su
-  backend virtio-input/xHCI/PS-2 viven en `kernel/src/input/`. En este crate no
+  backend virtio-input/xHCI/PS-2 viven en `repos/services/src/input/`. En este crate no
   hay semántica rel/abs, LEDs, timer de repeat ni capa evdev de ioctls; libinput
   queda fuera.
 - Sin Wayland/wlroots ni protocolo propio.
@@ -83,7 +83,7 @@ Próximos pasos:
 1. Ampliar la consola GOP (`fbcon` en `kernel`) con colores/SGR y escalado.
 2. Damage de texto para redibujar solo celdas/filas cambiadas y benchmark del
    compositor.
-3. Completar el backend DRM de `kernel-services/src/drm/` y `abi-linux/src/dispatch/io/drm/` (cursor, flip asíncrono,
+3. Completar el backend DRM de `repos/services/src/drm/` y `abi-linux/src/dispatch/io/drm/` (cursor, flip asíncrono,
    modifiers con tiling, syncobj operativo y leases) y ampliar virtio-gpu más
    allá de 2D.
 4. Wayland/wlroots o protocolo propio mínimo; Mesa llvmpipe/EGL en userland.

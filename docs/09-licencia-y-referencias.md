@@ -24,5 +24,5 @@ en [`tecnica/05-texto-fuente-fb.md`](tecnica/05-texto-fuente-fb.md) §9.
 ## Workspace
 
 Este repositorio forma parte del workspace de kernel. Los crates cruzan a otros
-repos con dependencias `path` hermanas (`../kernel-*`); para construir hay que
-tener el workspace completo.
+repos con dependencias `path` hermanas (`../abi`, `../boot`, ...); para construir
+hay que tener el workspace completo.

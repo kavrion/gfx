@@ -80,7 +80,7 @@ los de integración en `tests/`.
 | `src/drm/mock.rs` | `MockDrm`: modo 1024x768@60, tablas de handles/fbs, scanout, contadores y helpers de host |
 | `src/drm/mock/device.rs` | Implementación de `DrmDevice` para `MockDrm` con validación neutral de SETCRTC, flip, `ADDFB2` y `CapValue` |
 | `src/drm/mock/tests.rs` | Comportamiento del mock |
-| `abi-linux/src/dispatch/io/drm/` | Números `DRM_IOCTL_*`, structs `drm_*` repr(C), codecs wire, conversiones modelo↔uAPI, dispatcher y tests de layout/ioctl (uAPI Linux fuera de gfx) |
+| `repos/abi-linux/src/dispatch/io/drm/` | Números `DRM_IOCTL_*`, structs `drm_*` repr(C), codecs wire, conversiones modelo↔uAPI, dispatcher y tests de layout/ioctl (uAPI Linux fuera de gfx) |
 | `src/input.rs` | `InputEvent`, `EventType`, `key`, `Modifiers`, `EventQueue` (256), `EventRecord`, `ascii`, `KeySequence`, `terminal_key`, `key_action` |
 | `src/compositor/mod.rs` | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, reexports de widgets y `draw_text` |
 | `src/compositor/surface.rs` | `Surface`: píxeles, `fill_rect`, `blit` opaco, `resize`, `copy_to_stride` |
@@ -111,7 +111,7 @@ lib
 ├── rect          -> (sin dependencias internas)
 ├── damage        -> rect
 ├── compositor    -> rect, damage, font (sin drm, text ni fb_surface)
-├── drm           -> ioctls/uapi/mock (core, alloc; sin otros módulos)
+├── drm           -> modelo neutral y mock (core, alloc; sin otros módulos)
 └── input         -> (sin dependencias internas)
 ```
 
@@ -201,19 +201,20 @@ Reglas:
 ## Dónde van los tests
 
 - **Unitarios**: en cada archivo, `#[cfg(test)] mod tests`; 59 tests actuales
-  (29 en `compositor/`; `drm` suma 36 entre `drm.rs`, `uapi/tests.rs`,
-  `ioctl.rs` y `mock/tests.rs`).
+  (29 en `compositor/`; `drm` suma 36 entre `drm.rs`, `drm/model/`,
+  `drm/mock.rs` y `drm/mock/tests.rs`; los tests de layout/uAPI Linux están en
+  `repos/abi-linux/src/dispatch/io/drm/`).
 - **Integración de host**: en `tests/`; 25 tests actuales
   (`text_renderer.rs`, `fb_surface.rs`, `input_queue.rs` y `compositor.rs`).
   Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 87
   (59 unitarios + 28 de integración; los tests de layout/uAPI Linux están en
-  `abi-linux`).
-- **Layout ABI**: en `abi-linux/src/dispatch/io/{drm,input}/` y
-  `abi-linux/src/structs.rs` con
+  `repos/abi-linux`).
+- **Layout ABI**: en `repos/abi-linux/src/dispatch/io/{drm,input}/` y
+  `repos/abi-linux/src/structs.rs` con
   `size_of`/`offset_of!` y números conocidos de x86_64 Linux; la cola y el
   keymap se cubren en `tests/input_queue.rs`.
 - **E2E**: screenshot, input inyectado y comparación de píxeles en
-  `kernel-tests`/`xtask` (fuera de este repo).
+  `repos/tests`/`xtask` (fuera de este repo).
 - **Benchmarks**: no hay; si se añaden, en `benches/` o en la infraestructura
   del workspace, no en `src/` de producción.
 

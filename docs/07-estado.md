@@ -60,14 +60,14 @@ Placeholders o pendiente en este crate (el glue real vive en
 - glue de consola en `kernel-boot`/`kernel`/`services`: el `fbcon` ya usa
   `TextGrid` y `FbSurface`; falta ampliar colores/SGR y escalado en este crate;
 - driver DRM real (`card0`/`renderD128`), ioctl dispatch, copias de usuario y
-  VMA: servicios en `kernel-services/src/drm/` con hooks `DrmIoctlHook`/
+  VMA: servicios en `repos/services/src/drm/` con hooks `DrmIoctlHook`/
   `DrmEventCodec`, uAPI/dispatch en `abi-linux/src/dispatch/io/drm/` y driver
   virtio-gpu 2D en `kernel-drivers::virtio_gpu`;
 - eventos de page flip/vblank: el servicio usa `DrmEvent` neutral y el codec
   `DrmEventCodec` instalado desde `abi-linux`;
 - backend real de entrada (virtio-input/USB HID/PS2): drivers emiten
   `kernel_gfx::input::InputEvent` neutral; servicio neutral en
-  `kernel-services/src/input/` (`InputDeviceOps`/`InputEventCodec`) y uAPI
+  `repos/services/src/input/` (`InputDeviceOps`/`InputEventCodec`) y uAPI
   evdev en `abi-linux/src/dispatch/io/input/`; libinput (userland) sigue fuera;
 - Wayland/wlroots o protocolo propio;
 - render con Mesa llvmpipe (depende del kernel/userland, no de este crate).
@@ -76,8 +76,8 @@ Límites de entrada (F4.2 core): este crate solo aporta `InputEvent` neutral,
 `EventType` semántico, `EventQueue`, keymap y modifiers; no hay semántica
 rel/abs, LEDs ni timer de repetición. La uAPI evdev (`input_event` 24 B,
 `EVIOC*`, `EV_*`, grab, reloj, reenvío) y su codec viven en `abi-linux`; el
-servicio neutral en `kernel-services/src/input/` y se documenta en
-`kernel/docs/tecnica/11-input-evdev.md`.
+servicio neutral en `repos/services/src/input/` y se documenta en
+`repos/kernel/docs/tecnica/11-input-evdev.md`.
 
 `Compositor::render` limpia solo los rectángulos dañados y repinta las ventanas
 recortadas a cada uno; el backend recibe esa lista y decide qué copiar. El
@@ -94,6 +94,6 @@ puntero ni vsync; el compositor no lee entrada ni presenta.
   `_IOC`; este crate mantiene los modelos neutrales (`DisplayFormat`,
   `DrmEvent`, `PlaneRequest`, `BlobData`, `Capability`, etc.) y `MockDrm`.
 - El resto del comportamiento (planes cursor, LUT gamma, EDID, IN_FORMATS,
-  syncobj, DPMS, VT/master, backend GOP) vive en `kernel-services/src/drm/` y
+  syncobj, DPMS, VT/master, backend GOP) vive en `repos/services/src/drm/` y
   `abi-linux/src/dispatch/io/drm/`; se documenta en
-  `kernel/docs/tecnica/06-virtio/05-gpu.md`.
+  `repos/kernel/docs/tecnica/06-virtio/05-gpu.md`.

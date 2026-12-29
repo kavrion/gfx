@@ -123,12 +123,12 @@ Errores: `DrmError` es `repr(i32)` y expone `errno()`: `ENOENT`, `ENOMEM`,
 
 ## 6.5 Integración con `/dev/dri/card0`
 
-El servicio implementado en `kernel-services/src/drm/` y la uAPI de `abi-linux` registran `226:0`
+El servicio implementado en `repos/services/src/drm/` y la uAPI de `abi-linux` registran `226:0`
 (`/dev/dri/card0`, master solo root) y `renderD128` (no master), valida
 `is_supported(request)`, copia el struct completo, llama al `DrmDevice`, copia
 la respuesta y devuelve `errno`. `GETRESOURCES` y `GETCONNECTOR` usan el patrón
 de dos llamadas. `MAP_DUMB` devuelve un offset que la capa VMA de
-`kernel-services/src/drm/` traduce a una `MAP_SHARED` RW y NX sobre el buffer DMA del
+`repos/services/src/drm/` traduce a una `MAP_SHARED` RW y NX sobre el buffer DMA del
 kernel; en x86/QEMU la coherencia es de hardware y los hooks de sync son no-op.
 El glue cubre el camino libdrm de `kmscube`/`modedb` para dumb buffers,
 `AddFB`/`AddFB2`, `SetCrtc` y flip, e implementa GEM FLINK/OPEN/CLOSE,
@@ -136,6 +136,6 @@ PRIME/dma-buf con fds reales (`DRM_CAP_PRIME=IMPORT|EXPORT`), propiedades/blobs,
 plano primario, `MODE_ATOMIC` con validación coherente, `MODE_CLOSEFB`,
 `CRTC_GET_SEQUENCE`, `LIST_LESSEES` vacío y `PAGE_FLIP` con eventos
 `drm_event_vblank`. El driver virtio-gpu 2D vive en
-`kernel-drivers::virtio_gpu` y `kernel-services/src/drm/virtio.rs`. Este crate no
+`kernel-drivers::virtio_gpu` y `repos/services/src/drm/virtio.rs`. Este crate no
 implementa GBM/EGL ni sincronización GPU; cursor, flip asíncrono, modifiers con
 tiling, syncobj operativo y leases operativas siguen fuera.
