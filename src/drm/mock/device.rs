@@ -33,24 +33,6 @@ impl DrmDevice for MockDrm {
         }
     }
 
-    fn set_master(&mut self) -> Result<(), DrmError> {
-        self.master = true;
-        Ok(())
-    }
-
-    fn drop_master(&mut self) -> Result<(), DrmError> {
-        self.master = false;
-        Ok(())
-    }
-
-    fn get_magic(&self) -> u32 {
-        MOCK_MAGIC
-    }
-
-    fn auth_magic(&mut self, _magic: u32) -> Result<(), DrmError> {
-        Ok(())
-    }
-
     fn dumb_limits(&self) -> DumbLimits {
         DumbLimits::KAVRION
     }

@@ -8,10 +8,11 @@ F4.1 M3 (DRM/KMS): modelo neutral (`DisplayMode`, `DisplayFormat`,
 `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`, `DrmEvent`, `Capability`,
 `DrmDevice`, `MockDrm`) implementado y testeado en host. F4.2 core (entrada):
 `EventType` semántico, `InputEvent` neutral sin layout Linux, cola acotada,
-batching por `SYN_REPORT`, modifiers, keymap US y tests de host. F4.3 core
+batching por `SYN_REPORT`, modifiers y tests de host; el keymap ASCII/terminal
+vive en `repos/services/src/console/keymap.rs`. F4.3 core
 (compositor): ventanas decoradas con z-order, damage parcial, `Terminal`,
 `Editor`, `Monitor`, `draw_text` y copia al dumb buffer probados en host.
-Total (2026-12-29): **59 tests unitarios + 28 de integración = 87 tests**. La
+Total (2026-12-29): **59 tests unitarios + 25 de integración = 84 tests**. La
 uAPI Linux (`DRM_IOCTL_*`, structs `drm_*`, `input_event` 24 B, `EVIOC*`,
 `EV_*`, codecs) vive en `repos/abi-linux/src/dispatch/io/{drm,input}/`.
 Es un crate puro, sin I/O ni aceleración.
@@ -40,10 +41,12 @@ Implementado:
   `abi-linux/src/dispatch/io/input/`;
 - `EventQueue` acotada (256), `EventRecord` con `who`, `push`/`pop`/`read` por
   lotes, overflow con `SYN_DROPPED` sintético y tracking de Shift/Ctrl/Alt/Caps;
-- `ascii`, `terminal_key` y `key_action`: keymap US para letras/dígitos/símbolos,
-  teclado numérico, CR para Enter/Enter numérico, DEL para Backspace, bytes de
-  control con Ctrl y secuencias xterm para flechas, Home/End, Inicio/Fin,
-  PgUp/PgDn, Insert/Delete, Backtab y F1-F12;
+- Keymap ASCII/terminal: `ascii`, `terminal_key` y `key_action` ya no viven en
+  `kernel-gfx`; se movieron a `repos/services/src/console/keymap.rs` (con sus
+  tests) y mapean un teclado US a bytes, CR/DEL/TAB/ESC, control con Ctrl y
+  secuencias xterm para flechas, Home/End, PgUp/PgDn, Insert/Delete, Backtab y
+  F1-F12. `kernel-gfx::input` conserva eventos, códigos hardware, modifiers y
+  la cola `EventQueue`;
 - `Compositor` con `Surface` de pantalla, ventanas decoradas, z-order,
   raise/focus/visibilidad, move/resize, damage por ventana y por pantalla y
   `render` que solo redibuja rectángulos sucios;
@@ -73,11 +76,13 @@ Placeholders o pendiente en este crate (el glue real vive en
 - render con Mesa llvmpipe (depende del kernel/userland, no de este crate).
 
 Límites de entrada (F4.2 core): este crate solo aporta `InputEvent` neutral,
-`EventType` semántico, `EventQueue`, keymap y modifiers; no hay semántica
-rel/abs, LEDs ni timer de repetición. La uAPI evdev (`input_event` 24 B,
-`EVIOC*`, `EV_*`, grab, reloj, reenvío) y su codec viven en `abi-linux`; el
-servicio neutral en `repos/services/src/input/` y se documenta en
-`repos/kernel/docs/tecnica/11-input-evdev.md`.
+`EventType` semántico, `EventQueue` y modifiers; no hay keymap ASCII/terminal
+(aquí), ni semántica rel/abs, LEDs ni timer de repetición. El keymap/routing de
+consola está en `services/src/console/keymap.rs` y `services/src/input/evdev.rs`
+(que conserva el nombre interno/metadatos neutrales de `evdev`); la uAPI evdev
+(`input_event` 24 B, `EVIOC*`, `EV_*`, grab, reloj, reenvío) y su codec viven
+en `abi-linux`; el servicio neutral en `repos/services/src/input/` y se
+documenta en `repos/kernel/docs/tecnica/11-input-evdev.md`.
 
 `Compositor::render` limpia solo los rectángulos dañados y repinta las ventanas
 recortadas a cada uno; el backend recibe esa lista y decide qué copiar. El
@@ -94,6 +99,8 @@ puntero ni vsync; el compositor no lee entrada ni presenta.
   `_IOC`; este crate mantiene los modelos neutrales (`DisplayFormat`,
   `DrmEvent`, `PlaneRequest`, `BlobData`, `Capability`, etc.) y `MockDrm`.
 - El resto del comportamiento (planes cursor, LUT gamma, EDID, IN_FORMATS,
-  syncobj, DPMS, VT/master, backend GOP) vive en `repos/services/src/drm/` y
-  `abi-linux/src/dispatch/io/drm/`; se documenta en
-  `repos/kernel/docs/tecnica/06-virtio/05-gpu.md`.
+  syncobj, DPMS, VT-switch, backend GOP) vive en `repos/services/src/drm/` y
+  `abi-linux/src/dispatch/io/drm/`; master/auth (`master.rs`) y la uAPI están en
+  `abi-linux`; el servicio conserva como residual las rutas de nodo
+  `dri/card0`/`dri/renderD128` y el formateo sysfs de conectores/DPMS. Se
+  documenta en `repos/kernel/docs/tecnica/06-virtio/05-gpu.md`.

@@ -29,7 +29,8 @@ Límites del compositor (F4.3 core):
   (`repos/tests/userland/compositor.rs`) es el consumidor real: compone
   640x400, copia con `pitch / 4` y presenta con `ADDFB2`/`SETCRTC`/`PAGE_FLIP`.
 - Sin plumbing de entrada: no hay lectura evdev, repetición de teclas ni foco
-  automático; el llamador alimenta bytes o acciones.
+  automático; el llamador alimenta bytes o acciones (el keymap y routing de
+  consola viven en `services/src/console/keymap.rs`/`services/src/input/`).
 - Sin cursor de puntero, arrastre, redimensionado interactivo ni protocolo de
   ventanas; las operaciones son llamadas explícitas.
 - Fuente 8x16 ASCII y título de una línea; sin UTF-8, iconos ni decoración

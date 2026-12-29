@@ -27,19 +27,21 @@ Dumb scanout contra el mock:
 
 ```rust
 use kernel_gfx::drm::{
-    DrmDevice, DumbBuffer, KmsMode, MockDrm, PageFlip, SetCrtcRequest, DRM_FORMAT_XRGB8888,
-    MOCK_CONNECTOR_ID, MOCK_CRTC_ID,
+    DisplayFormat, DrmDevice, DumbBuffer, FramebufferDesc2, KmsMode, MockDrm, PageFlip,
+    SetCrtcRequest, MOCK_CONNECTOR_ID, MOCK_CRTC_ID,
 };
 
 let mut drm = MockDrm::new();
 let mode = drm.mode();
 let dumb = drm.create_dumb(DumbBuffer::new(mode.width, mode.height, 32)).unwrap();
-let mut fb = kernel_gfx::drm::DrmModeFbCmd2::default();
-fb.width = mode.width;
-fb.height = mode.height;
-fb.pixel_format = DRM_FORMAT_XRGB8888;
-fb.handles[0] = dumb.handle;
-fb.pitches[0] = dumb.pitch;
+let fb = FramebufferDesc2 {
+    width: mode.width,
+    height: mode.height,
+    pixel_format: DisplayFormat::Xrgb8888,
+    handles: [dumb.handle, 0, 0, 0],
+    pitches: [dumb.pitch, 0, 0, 0],
+    ..FramebufferDesc2::default()
+};
 let fb_id = drm.add_fb2(fb).unwrap();
 drm.set_crtc(&SetCrtcRequest::new(
     MOCK_CRTC_ID,

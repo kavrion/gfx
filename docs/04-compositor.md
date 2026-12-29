@@ -73,8 +73,9 @@ en este crate:
 2. Crear un dumb buffer XRGB8888 (`CREATE_DUMB`), mapearlo (`MAP_DUMB` + mmap)
    y registrar el fb (`ADDFB2`).
 3. Configurar el CRTC con `SETCRTC` la primera vez.
-4. En cada frame, alimentar la entrada (`EventQueue`/`key_action`), actualizar
-   los widgets y llamar a `Compositor::render`.
+4. En cada frame, alimentar la entrada (`EventQueue` y el keymap de consola
+   de `services/src/console/keymap.rs`), actualizar los widgets y llamar a
+   `Compositor::render`.
 5. Copiar `screen()` al dumb con `copy_screen_to(dumb_pixels, pitch / 4)`;
    respetar el pitch evita escribir el padding.
 6. `PAGE_FLIP` síncrono (o `SETCRTC` si el backend no soporta flip) y repetir.

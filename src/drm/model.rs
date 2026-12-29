@@ -15,6 +15,6 @@ pub use types::{
     ConnectorType, CrtcState, DRIVER_DATE, DRIVER_DESC, DRIVER_NAME, DUMB_PITCH_ALIGN,
     DisplayFormat, Dpms, DriverVersion, DrmError, DumbLimits, EncoderInfo, EncoderType,
     FormatModifier, KmsMode, MAX_DUMB_BYTES, MAX_DUMB_HANDLES, MAX_DUMB_HEIGHT, MAX_DUMB_PITCH,
-    MAX_DUMB_WIDTH, MAX_FRAMEBUFFERS, MOCK_CONNECTOR_ID, MOCK_CRTC_ID, MOCK_ENCODER_ID, MOCK_MAGIC,
-    ObjectType, ResourceInfo, SetCrtcRequest, align_up, dumb_pitch,
+    MAX_DUMB_WIDTH, MAX_FRAMEBUFFERS, MOCK_CONNECTOR_ID, MOCK_CRTC_ID, MOCK_ENCODER_ID, ObjectType,
+    ResourceInfo, SetCrtcRequest, align_up, dumb_pitch,
 };

@@ -27,7 +27,7 @@ kernel-gfx/
 │   │   ├── mock.rs       # MockDrm neutral: estado, tablas y helpers
 │   │   ├── mock/device.rs# impl DrmDevice del mock
 │   │   └── mock/tests.rs # dumb, map, fb, SETCRTC, flip, recursos y rechazos
-│   ├── input.rs          # InputEvent/EventType neutrales, cola acotada, keymap y modifiers
+│   ├── input.rs          # InputEvent/EventType neutrales, códigos hardware, cola acotada y modifiers
 │   # La uAPI Linux DRM/input (DRM_IOCTL_*, drm_*, input_event 24 B, EVIOC*, EV_*,
 │   # DRM_*, codecs y conversiones) vive en repos/abi-linux/src/dispatch/io/{drm,input}/.
 │   └── compositor/       # compositor software F4.3 core
@@ -42,7 +42,7 @@ kernel-gfx/
 ├── tests/
 │   ├── text_renderer.rs  # tests de host de fuente y grid
 │   ├── fb_surface.rs     # tests de host de blitting y scroll
-│   ├── input_queue.rs    # cola, overflow, SYN, modifiers, who/tiempo y keymap
+│   ├── input_queue.rs    # cola, overflow, SYN, modifiers y who/tiempo
 │   └── compositor.rs     # API pública, widgets, damage y dumb con pitch
 └── docs/
     ├── README.md         # índice y estado
@@ -81,7 +81,7 @@ los de integración en `tests/`.
 | `src/drm/mock/device.rs` | Implementación de `DrmDevice` para `MockDrm` con validación neutral de SETCRTC, flip, `ADDFB2` y `CapValue` |
 | `src/drm/mock/tests.rs` | Comportamiento del mock |
 | `repos/abi-linux/src/dispatch/io/drm/` | Números `DRM_IOCTL_*`, structs `drm_*` repr(C), codecs wire, conversiones modelo↔uAPI, dispatcher y tests de layout/ioctl (uAPI Linux fuera de gfx) |
-| `src/input.rs` | `InputEvent`, `EventType`, `key`, `Modifiers`, `EventQueue` (256), `EventRecord`, `ascii`, `KeySequence`, `terminal_key`, `key_action` |
+| `src/input.rs` | `InputEvent`, `EventType`, `key`, `button`, `rel`, `abs`, `syn`, `key_state`, `Modifiers`, `modifier_for_key`, `EventQueue` (256), `EventRecord`, `PushOutcome`, `ReadOutcome`; sin keymap ASCII/terminal ni UAPI evdev |
 | `src/compositor/mod.rs` | `Color`, `Surface`, `Window`, `WindowStyle`, `Compositor`, reexports de widgets y `draw_text` |
 | `src/compositor/surface.rs` | `Surface`: píxeles, `fill_rect`, `blit` opaco, `resize`, `copy_to_stride` |
 | `src/compositor/window.rs` | `Window`, `WindowStyle`, `client_rect`, constantes de borde/título |
@@ -92,7 +92,7 @@ los de integración en `tests/`.
 | `src/compositor/tests.rs` | Tests de z-order, clipping, move/resize, damage y decoraciones |
 | `tests/text_renderer.rs` | Fuente, controles, ANSI, secuencias partidas, topes de geometría |
 | `tests/fb_surface.rs` | Glifos con padding y ambos formatos, cursor, scroll de banda, rechazos |
-| `tests/input_queue.rs` | Capacidad/overflow, lotes SYN, modifiers, `who`/timestamp, keymap ASCII y secuencias de terminal (CR/DEL, flechas/edición, Ctrl, teclado numérico) |
+| `tests/input_queue.rs` | Capacidad/overflow, lotes SYN, modifiers y `who`/timestamp (5 tests); el keymap ASCII/terminal y sus tests viven en `services/src/console/keymap.rs` |
 | `tests/compositor.rs` | Pantalla→dumb con pitch, widgets en surfaces, damage y determinismo |
 | `README.md` | Índice del repositorio y enlaces a `docs/` |
 | `docs/README.md` | Índice y estado |
@@ -161,7 +161,10 @@ Reglas:
   `repos/abi-linux/src/dispatch/io/drm/ioctl_numbers.rs`, calcula el tamaño con
   `size_of` y añade su valor conocido a los tests.
 - Si es un tipo de alto nivel o un método de `DrmDevice`, añádelo a
-  `src/drm.rs`; mantén un default `ENOTTY` para no romper implementaciones.
+  `src/drm.rs`; mantén un default `DrmError::NotSupported` para no romper
+  implementaciones. Master/auth y `GET_MAGIC`/`AUTH_MAGIC` no van aquí: viven
+  en `repos/abi-linux/src/dispatch/io/drm/master.rs` con hooks neutrales de
+  lifecycle/VT en `repos/services/src/drm/`.
 - La lógica del mock va en `src/drm/mock.rs` (estado/helpers) y
   `src/drm/mock/device.rs` (impl); los tests, en `src/drm/mock/tests.rs`.
 - El ioctl real, el mapping y la gestión de memoria del dispositivo van en
@@ -173,7 +176,8 @@ Reglas:
   presentación) e implementa `DrmDevice` o consume `Framebuffer`.
 - En este repo solo se define el contrato y, si hace falta, un mock de test.
   `MockDrm` es el ejemplo vigente: un CRTC/encoder/connector, dumb buffers y
-  scanout síncrono; no es un driver.
+  scanout síncrono; no es un driver y no contiene master/auth ni `MOCK_MAGIC`
+  (viven en `repos/abi-linux/src/dispatch/io/drm/master.rs`).
 - No añadas MMIO, PCI, DMA ni interrupciones a `kernel-gfx`.
 
 ### Un backend de presentación, de entrada o consola
@@ -201,18 +205,18 @@ Reglas:
 ## Dónde van los tests
 
 - **Unitarios**: en cada archivo, `#[cfg(test)] mod tests`; 59 tests actuales
-  (29 en `compositor/`; `drm` suma 36 entre `drm.rs`, `drm/model/`,
-  `drm/mock.rs` y `drm/mock/tests.rs`; los tests de layout/uAPI Linux están en
-  `repos/abi-linux/src/dispatch/io/drm/`).
+  (29 en `compositor/`; 15 en `drm.rs` + `drm/mock/tests.rs`; 5 en
+  `framebuffer.rs`; 4 en `rect.rs`/`damage.rs`; 2 en `input.rs`; los tests de
+  layout/uAPI Linux y master/auth están en `repos/abi-linux/src/dispatch/io/drm/`).
 - **Integración de host**: en `tests/`; 25 tests actuales
   (`text_renderer.rs`, `fb_surface.rs`, `input_queue.rs` y `compositor.rs`).
-  Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 87
-  (59 unitarios + 28 de integración; los tests de layout/uAPI Linux están en
+  Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 84
+  (59 unitarios + 25 de integración; los tests de layout/uAPI Linux están en
   `repos/abi-linux`).
 - **Layout ABI**: en `repos/abi-linux/src/dispatch/io/{drm,input}/` y
-  `repos/abi-linux/src/structs.rs` con
-  `size_of`/`offset_of!` y números conocidos de x86_64 Linux; la cola y el
-  keymap se cubren en `tests/input_queue.rs`.
+  `repos/abi-linux/src/structs.rs` con `size_of`/`offset_of!` y números
+  conocidos de x86_64 Linux; la cola se cubre en `tests/input_queue.rs` y el
+  keymap en `services/src/console/keymap.rs`.
 - **E2E**: screenshot, input inyectado y comparación de píxeles en
   `repos/tests`/`xtask` (fuera de este repo).
 - **Benchmarks**: no hay; si se añaden, en `benches/` o en la infraestructura
@@ -234,8 +238,9 @@ Reglas:
 - Límite blando de 600 líneas, duro de 800; dividir por responsabilidad.
 - `#[repr(C)]` en los modelos neutrales que cruzan interfaz (`Framebuffer`,
   `DumbBuffer` locales; los structs `drm_*`/`input_event` de uAPI están en
-  `abi-linux`) y en los structs que modelan uAPI (`Framebuffer`, `DumbBuffer`,
-  `PageFlip`, `DrmMode*`, `InputEvent`, `Rect`); tests de tamaño/offset.
+  `abi-linux`) y en los structs neutrales que modelan interfaces (`Framebuffer`,
+  `DumbBuffer`, `FramebufferDesc2`, `PageFlip`, `InputEvent`, `Rect`); tests de
+  tamaño/offset.
 - Los punteros de la uAPI DRM (en `abi-linux`) son `u64` y no se dereferencian; el
   `copy_from_user`/`copy_to_user` vive en el glue del kernel.
 - Píxeles de 32 bits en `Surface`; `Color = u32` y el backend define el formato.
