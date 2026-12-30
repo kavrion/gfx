@@ -208,10 +208,10 @@ Reglas:
   (29 en `compositor/`; 15 en `drm.rs` + `drm/mock/tests.rs`; 5 en
   `framebuffer.rs`; 4 en `rect.rs`/`damage.rs`; 2 en `input.rs`; los tests de
   layout/uAPI Linux y master/auth están en `repos/abi-linux/src/dispatch/io/drm/`).
-- **Integración de host**: en `tests/`; 25 tests actuales
+- **Integración de host**: en `tests/`; 26 tests actuales
   (`text_renderer.rs`, `fb_surface.rs`, `input_queue.rs` y `compositor.rs`).
   Pueden usar `std`, pero no `unsafe` ni crates externos. Total de host: 84
-  (59 unitarios + 25 de integración; los tests de layout/uAPI Linux están en
+  (65 unitarios + 25 de integración; los tests de layout/uAPI Linux están en
   `repos/abi-linux`).
 - **Layout ABI**: en `repos/abi-linux/src/dispatch/io/{drm,input}/` y
   `repos/abi-linux/src/structs.rs` con `size_of`/`offset_of!` y números

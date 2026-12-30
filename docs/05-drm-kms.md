@@ -2,11 +2,11 @@
 
 Detalle canónico: [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §6.
 
-> **Actualización 2026-12-29:** la uAPI Linux DRM/KMS (números `_IOC`
+> **Actualización 2026-12-30:** la uAPI Linux DRM/KMS (números `_IOC`
 > `DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, codecs
 > y conversiones) y el master/auth (`master.rs`) se movieron a
-> `repos/abi-linux/src/dispatch/io/drm/`. Este crate (`kernel-gfx`, 84 tests =
-> 59 unit + 25 integración) conserva el modelo neutral (`DisplayMode`,
+> `repos/abi-linux/src/dispatch/io/drm/`. Este crate (`kernel-gfx`, 91 tests =
+> 65 unit + 26 integración) conserva el modelo neutral (`DisplayMode`,
 > `DisplayFormat`, `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`,
 > `DrmEvent`, `Capability`, `DrmDevice`, `MockDrm`, `DrmError` sin errno).
 > `DrmDevice`/`MockDrm` no tienen métodos de master/auth ni `MOCK_MAGIC`; los

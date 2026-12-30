@@ -1,10 +1,10 @@
 # 6. DRM/KMS
 
-> **Actualización 2026-12-29:** la uAPI Linux de este documento
+> **Actualización 2026-12-30:** la uAPI Linux de este documento
 > (`DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, `_IOC`,
 > codecs y conversiones) y el master/auth (`master.rs`) se movió a
-> `repos/abi-linux/src/dispatch/io/drm/`. `kernel-gfx` (59 unit + 25 integración
-> = 84 tests) conserva el modelo neutral `drm::{DisplayMode, DisplayFormat,
+> `repos/abi-linux/src/dispatch/io/drm/`. `kernel-gfx` (65 unit + 26 integración
+> = 91 tests) conserva el modelo neutral `drm::{DisplayMode, DisplayFormat,
 > DumbBuffer, PlaneRequest, PageFlip, BlobData, DrmEvent, Capability, DrmDevice,
 > MockDrm, DrmError}`. `DrmDevice`/`MockDrm` no tienen master/auth ni
 > `MOCK_MAGIC`; el servicio DRM expone lifecycle/VT hooks y números de nodo

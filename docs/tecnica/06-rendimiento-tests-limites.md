@@ -31,7 +31,7 @@ Linux están en `repos/abi-linux`).
 | `rect` | 4 | intersección/unión, disjuntos, vacío, contains |
 | `damage` | 4 | merge, disjuntos, vacío, tope de 16 |
 | `compositor` | 29 | surface, blit, resize/stride, texto, ventana/decoración, z-order/raise/focus, clipping, move/resize, damage merge, terminal (scrollback/wrap/cursor), editor, monitor y determinismo |
-| `drm` | incluidos en 59 unit (los de layout/ioctl y master/auth están en `abi-linux`) | modelo neutral, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps y rechazos |
+| `drm` | incluidos en 65 unit (los de layout/ioctl y master/auth están en `abi-linux`) | modelo neutral, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps y rechazos |
 | `input` | 2 | layout de `InputEvent` y códigos neutrales; modifiers y cola |
 | `tests/input_queue.rs` | 5 | capacidad/overflow con `SYN_DROPPED`, lotes `SYN_REPORT`, modifiers Shift/Ctrl/Alt/Caps y `who`/timestamp |
 | `tests/text_renderer.rs` | 9 | cobertura/fallback de fuente, CR/LF/BS/TAB, wrap, scroll, ANSI, secuencias partidas, no-ASCII, topes |

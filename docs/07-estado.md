@@ -12,7 +12,7 @@ batching por `SYN_REPORT`, modifiers y tests de host; el keymap ASCII/terminal
 vive en `repos/services/src/console/keymap.rs`. F4.3 core
 (compositor): ventanas decoradas con z-order, damage parcial, `Terminal`,
 `Editor`, `Monitor`, `draw_text` y copia al dumb buffer probados en host.
-Total (2026-12-29): **59 tests unitarios + 25 de integración = 84 tests**. La
+Total (2026-12-30): **65 tests unitarios + 26 de integración = 91 tests**. La
 uAPI Linux (`DRM_IOCTL_*`, structs `drm_*`, `input_event` 24 B, `EVIOC*`,
 `EV_*`, codecs) vive en `repos/abi-linux/src/dispatch/io/{drm,input}/`.
 Es un crate puro, sin I/O ni aceleración.
@@ -91,7 +91,7 @@ recortadas a cada uno; el backend recibe esa lista y decide qué copiar. El
 evita reescribir la pantalla completa. No hay alpha, escalado, cursor de
 puntero ni vsync; el compositor no lee entrada ni presenta.
 
-## Extensiones de escritorio (2026-12-19; uAPI movida el 2026-12-29)
+## Extensiones de escritorio (2026-12-19; uAPI movida el 2026-12-30)
 
 - La uAPI de syncobj binario/timeline, eventos de secuencia, formatos/EDID y
   gamma (antes `uapi/extended.rs`/`drm/ioctl.rs`) vive ahora en

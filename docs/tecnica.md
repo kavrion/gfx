@@ -2,7 +2,7 @@
 
 **Versión:** 0.7 · **Estado:** primitivas F4, renderizador de texto F4.0,
 modelo neutral DRM/KMS F4.1 M3, entrada neutral F4.2 y compositor software
-F4.3 core implementados y testeados en host; **59 unit + 25 integración = 84
+F4.3 core implementados y testeados en host; **65 unit + 26 integración = 84
 tests**. La uAPI Linux DRM/input (`DRM_IOCTL_*`, `drm_*`, `DRM_*`,
 `input_event` 24 B, `EVIOC*`, `EV_*`, codecs y conversiones) y el master/auth
 DRM (`dispatch/io/drm/master.rs`) viven en `abi-linux/src/dispatch/io/{drm,input}/`;
