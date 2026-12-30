@@ -1,6 +1,6 @@
 # 7. Entrada
 
-> **Actualización 2026-12-29:** `kernel-gfx::input` expone el modelo neutral
+> **Actualización 2026-12-30:** `kernel-gfx::input` expone el modelo neutral
 > (`EventType` semántico, `InputEvent` sin layout Linux, códigos internos
 > hardware, `EventQueue` y `Modifiers`); el keymap ASCII/terminal (`ascii`,
 > `terminal_key`, `key_action`, `KeySequence`) se movió a

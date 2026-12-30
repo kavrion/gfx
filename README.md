@@ -5,9 +5,9 @@ compositor software y renderizador de texto puro para la consola de
 framebuffer. Sin aceleración real en v1 y sin acceso a hardware: opera sobre
 descriptores y buffers del llamador.
 
-Estado (2026-12-29): F4.0 (texto), F4.1 M3 (DRM/KMS), F4.2 core (entrada) y
+Estado (2026-12-30): F4.0 (texto), F4.1 M3 (DRM/KMS), F4.2 core (entrada) y
 F4.3 core (compositor) implementados y testeados en host; **59 tests unitarios
-+ 25 de integración = 84 tests**. La uAPI Linux (`DRM_IOCTL_*`, structs
++ 25 de integración = 91 tests**. La uAPI Linux (`DRM_IOCTL_*`, structs
 `drm_*`, `DRM_*`, `input_event` 24 B, `EVIOC*`, `EV_*`, codecs de eventos y
 conversiones) y el master/auth DRM (`master.rs`) se movieron a
 `repos/abi-linux/src/dispatch/io/{drm,input}/`; este crate conserva solo el

@@ -7,7 +7,7 @@ y renderizador de texto (fuente 8x16, grid ANSI y blitting sobre framebuffer). E
 el diseño de las páginas de `tecnica/` ni el árbol de `estructura.md`; ayuda a
 localizar el módulo, la sección y la prueba de cada cambio.
 
-> **Actualización 2026-12-29:** la uAPI Linux (números `DRM_IOCTL_*`, structs
+> **Actualización 2026-12-30:** la uAPI Linux (números `DRM_IOCTL_*`, structs
 > `drm_*`, `input_event`, `EVIOC*`, códigos/tablas UAPI y codecs wire) y el
 > master/auth DRM (`master.rs`) viven en el crate `abi-linux`
 > (`dispatch/io/drm` y `dispatch/io/input`). Este crate conserva el modelo
@@ -125,7 +125,7 @@ El README raíz es un índice breve. El contenido que alojaba está en:
 
 Unitarios: **59**. Integración: **25** (`tests/text_renderer.rs` 11 +
 `tests/fb_surface.rs` 5 + `tests/input_queue.rs` 5 + `tests/compositor.rs` 4).
-Total: **84 tests de host** (los de layout/uAPI están en `abi-linux`; el keymap
+Total: **91 tests de host** (los de layout/uAPI están en `abi-linux`; el keymap
 ASCII/terminal y sus 3 tests viven en `services/src/console/keymap.rs`).
 
 ## Contratos con el kernel y reglas de dependencia
@@ -294,7 +294,7 @@ bash repos/tests/qemu/matrix-smoke.sh
 
 Los smokes de compositor, DRM/KMS, texto y entrada viven en `repos/tests`
 (aunque el compositor de este crate se valida con `compositor-smoke.py`). No hay
-`benches/` ni `examples/` locales; los 84 tests son de host (59 unitarios + 25
+`benches/` ni `examples/` locales; los 91 tests son de host (65 unitarios + 25
 integración).
 
 ## Límites, deuda y próximos pasos
