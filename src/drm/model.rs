@@ -6,7 +6,7 @@ pub mod types;
 
 pub use framebuffer::{DumbBuffer, FramebufferDesc, FramebufferDesc2, FramebufferFlags};
 pub use mode::{
-    BlobData, ClipRect, DISPLAY_MODE_NAME_LEN, DirtyFlags, DisplayMode, DrmEvent, MAX_DIRTY_CLIPS,
+    BlobData, ClipRect, DirtyFlags, DisplayMode, DrmEvent, MAX_DIRTY_CLIPS, MODE_NAME_CAPACITY,
     ModeType, PageFlip, PageFlipFlags, PlaneRequest, SequenceRequest, VblankKind, VblankReply,
     VblankRequest,
 };

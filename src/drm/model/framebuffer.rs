@@ -41,8 +41,8 @@ pub struct FramebufferFlags(pub u32);
 
 impl FramebufferFlags {
     pub const EMPTY: Self = Self(0);
-    pub const INTERLACED: Self = Self(0x1);
-    pub const MODIFIERS: Self = Self(0x2);
+    pub const INTERLACED: Self = Self(1 << 8);
+    pub const MODIFIERS: Self = Self(1 << 9);
 
     pub const fn raw(self) -> u32 {
         self.0
@@ -100,5 +100,22 @@ impl Default for FramebufferDesc2 {
             offsets: [0; 4],
             modifier: [FormatModifier::LINEAR; 4],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn framebuffer_flags_use_neutral_bits() {
+        let known = FramebufferFlags::INTERLACED.union(FramebufferFlags::MODIFIERS);
+        assert!(FramebufferFlags::EMPTY.is_empty());
+        for flag in [FramebufferFlags::INTERLACED, FramebufferFlags::MODIFIERS] {
+            assert!(flag.raw() >= 1 << 8);
+            assert_eq!(flag.raw().count_ones(), 1);
+            assert!(known.contains(flag));
+        }
+        assert!(!FramebufferFlags::INTERLACED.contains(FramebufferFlags::MODIFIERS));
     }
 }

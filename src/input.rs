@@ -1,12 +1,19 @@
 //! Neutral input events, input code tables and a bounded event queue.
 //!
 //! The key, button, relative and absolute code values declared here form
-//! Kavrion's internal input code space. The values match the hardware
+//! Kavrion's KNA-1 hardware input code contract: the neutral event kinds
+//! (`EventType`), key/button/axis codes, modifier bits and batched event
+//! queue. The values match the selectors and codes used by the hardware
 //! protocols consumed by the kernel input drivers (virtio-input, PS/2 and
 //! HID/xHCI report the same numeric codes) and are therefore treated as a
-//! neutral hardware contract. Personality-specific event layouts, ioctl
-//! numbers and wire constants live in the ABI layer, which translates between
-//! this code space and userspace.
+//! neutral hardware contract.
+//!
+//! Numeric sharing with the Linux input-event codes is a property of the
+//! hardware protocol vocabulary, not a Linux uAPI layout dependency. All
+//! Linux uAPI metadata, event/bitmap/absinfo layouts, ioctl numbers, sizes,
+//! limits and the explicit neutral-to-Linux translation tables live in the
+//! compatibility personality (`abi-linux/src/dispatch/io/input`). No Linux
+//! userspace ABI layout or limit is defined here.
 
 /// Neutral input event kind.
 ///
@@ -247,6 +254,9 @@ pub mod key {
     pub const PAGE_DOWN: u16 = 109;
     pub const INSERT: u16 = 110;
     pub const DELETE: u16 = 111;
+    /// Last key code in the traditional keyboard block of the hardware code
+    /// space (used only for neutral device classification).
+    pub const KEYBOARD_LAST: u16 = 0x7f;
 }
 
 /// Pointer button codes in the internal input code space.
@@ -586,5 +596,87 @@ mod tests {
         let m = Modifiers::SHIFT | Modifiers::CTRL;
         assert!(m.contains(Modifiers::SHIFT));
         assert!(!m.contains(Modifiers::ALT));
+    }
+
+    #[test]
+    fn kna1_event_type_modelled_discriminants_and_unknowns() {
+        let modelled = [
+            (EventType::Syn, 0u16),
+            (EventType::Key, 1),
+            (EventType::Button, 1),
+            (EventType::Rel, 2),
+            (EventType::Abs, 3),
+            (EventType::Msc, 4),
+            (EventType::Sw, 5),
+            (EventType::Led, 17),
+            (EventType::Snd, 18),
+            (EventType::Rep, 20),
+            (EventType::Ff, 21),
+        ];
+        for (kind, raw) in modelled {
+            assert_eq!(kind.as_u16(), raw, "{kind:?}");
+        }
+        for raw in [0u16, 1, 2, 3, 4, 5, 17, 18, 20, 21] {
+            assert!(EventType::from_u16(raw).is_some(), "raw {raw}");
+        }
+        assert_eq!(EventType::from_u16(0x42), None);
+        assert_eq!(EventType::Other(0x42).as_u16(), 0x42);
+        assert_eq!(EventType::from_raw(0x42, 0x1234), EventType::Other(0x42));
+        assert_eq!(
+            EventType::from_raw(EventType::Key.as_u16(), key::A),
+            EventType::Key
+        );
+        assert_eq!(
+            EventType::from_raw(EventType::Key.as_u16(), button::LEFT),
+            EventType::Button
+        );
+    }
+
+    #[test]
+    fn kna1_key_button_and_axis_code_ranges() {
+        assert_eq!(key::ESC, 1);
+        assert_eq!(key::ENTER, 28);
+        assert_eq!(key::A, 30);
+        assert_eq!(key::KEYBOARD_LAST, 0x7f);
+        const {
+            assert!(key::UP <= key::KEYBOARD_LAST);
+        };
+        const {
+            assert!(key::DELETE <= key::KEYBOARD_LAST);
+        };
+        assert_eq!(BUTTON_CODE_BASE, 0x100);
+        assert_eq!(button::BASE, BUTTON_CODE_BASE);
+        const {
+            assert!(button::LEFT >= button::BASE);
+        };
+        const {
+            assert!(button::RIGHT >= button::BASE);
+        };
+        const {
+            assert!(button::MIDDLE >= button::BASE);
+        };
+        const {
+            assert!(button::TOUCH >= button::BASE);
+        };
+        const {
+            assert!(button::TOUCH > key::KEYBOARD_LAST);
+        };
+        assert_eq!(rel::X, 0);
+        assert_eq!(rel::Y, 1);
+        assert_eq!(rel::WHEEL, 8);
+        assert_eq!(abs::X, 0);
+        assert_eq!(abs::Y, 1);
+        const {
+            assert!(abs::MAX < u16::MAX);
+        };
+    }
+
+    #[test]
+    fn kna1_unknown_raw_events_preserve_code_and_value() {
+        let event = InputEvent::raw(0xbeef, 0x1234, -7);
+        assert_eq!(event.kind, EventType::Other(0xbeef));
+        assert_eq!(event.code, 0x1234);
+        assert_eq!(event.value, -7);
+        assert_eq!(EventType::from_u16(u16::MAX), None);
     }
 }

@@ -2,7 +2,7 @@
 
 use kernel_gfx::input::{
     EVENT_QUEUE_CAPACITY, EventQueue, EventRecord, EventType, InputEvent, Modifiers, PushOutcome,
-    key, key_state, modifier_for_key, syn,
+    button, key, key_state, modifier_for_key, syn,
 };
 
 fn key_event(code: u16, value: i32) -> InputEvent {
@@ -148,4 +148,13 @@ fn modifiers_track_press_release_and_caps() {
 
     assert_eq!(modifier_for_key(key::SHIFT_RIGHT), Some(Modifiers::SHIFT));
     assert_eq!(modifier_for_key(key::A), None);
+}
+
+#[test]
+fn hardware_code_space_remains_stable_for_protocol_translation() {
+    assert_eq!(key::A, 30);
+    assert_eq!(key::KEYBOARD_LAST, 0x7f);
+    assert_eq!(button::BASE, 0x100);
+    assert_eq!(button::LEFT, 0x110);
+    assert_eq!(button::TOUCH, 0x14a);
 }
