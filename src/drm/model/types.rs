@@ -1,8 +1,8 @@
 //! Neutral DRM/KMS vocabulary: errors, identities, limits and capabilities.
 //!
-//! Linux ioctl numbers, `drm_*` uAPI structures and UAPI constant values live
-//! in the `abi-linux` personality; this module holds the display model used
-//! by the kernel, backends and the mock device.
+//! Personality-specific ioctl numbers and wire structures live in the ABI
+//! layer; this module holds the display model used by the kernel, backends and
+//! the mock device.
 
 use core::fmt;
 
@@ -36,8 +36,6 @@ pub const MOCK_CRTC_ID: u32 = 1;
 pub const MOCK_ENCODER_ID: u32 = 1;
 /// Connector id exposed by [`super::MockDrm`].
 pub const MOCK_CONNECTOR_ID: u32 = 1;
-/// Per-file auth magic exposed by [`super::MockDrm`].
-pub const MOCK_MAGIC: u32 = 0x4b56_524e;
 
 /// Neutral DRM/KMS errors translated to `errno` by the ABI personality.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

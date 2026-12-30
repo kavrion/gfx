@@ -21,8 +21,8 @@ banda y respeta el stride. No hay benchmarks en este repo.
 
 ## 11. Testing
 
-59 tests unitarios en `#[cfg(test)]` dentro de cada módulo y 28 de integración
-en `tests/` (con `std` permitido). Total: **87** (los tests de layout/uAPI
+59 tests unitarios en `#[cfg(test)]` dentro de cada módulo y 25 de integración
+en `tests/` (con `std` permitido). Total: **84** (los tests de layout/uAPI
 Linux están en `repos/abi-linux`).
 
 | Módulo/fichero | Tests | Cubre |
@@ -31,9 +31,9 @@ Linux están en `repos/abi-linux`).
 | `rect` | 4 | intersección/unión, disjuntos, vacío, contains |
 | `damage` | 4 | merge, disjuntos, vacío, tope de 16 |
 | `compositor` | 29 | surface, blit, resize/stride, texto, ventana/decoración, z-order/raise/focus, clipping, move/resize, damage merge, terminal (scrollback/wrap/cursor), editor, monitor y determinismo |
-| `drm` | incluidos en 59 unit (los de layout/ioctl están en `abi-linux`) | modelo neutral, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps/master y rechazos |
-| `input` | 3 | layout de `InputEvent`, key codes, modifiers |
-| `tests/input_queue.rs` | 7 | capacidad/overflow con `SYN_DROPPED`, lotes `SYN_REPORT`, modifiers Shift/Ctrl/Alt/Caps, `who`/timestamp y keymap ASCII/flechas |
+| `drm` | incluidos en 59 unit (los de layout/ioctl y master/auth están en `abi-linux`) | modelo neutral, límites y pitch de dumb, map/unmap, fb add/get/remove, SETCRTC, PAGE_FLIP, recursos, connector, caps y rechazos |
+| `input` | 2 | layout de `InputEvent` y códigos neutrales; modifiers y cola |
+| `tests/input_queue.rs` | 5 | capacidad/overflow con `SYN_DROPPED`, lotes `SYN_REPORT`, modifiers Shift/Ctrl/Alt/Caps y `who`/timestamp |
 | `tests/text_renderer.rs` | 9 | cobertura/fallback de fuente, CR/LF/BS/TAB, wrap, scroll, ANSI, secuencias partidas, no-ASCII, topes |
 | `tests/fb_surface.rs` | 5 | glifos con stride padding y ambos formatos, cursor/erase, scroll de banda, formatos/buffers rechazados, render grid→surface |
 | `tests/compositor.rs` | 4 | pantalla→dumb con pitch, widgets en surfaces, damage sin pantalla completa y determinismo entre ejecuciones |
@@ -45,7 +45,10 @@ de píxeles pertenecen a `repos/tests`/`xtask`.
 
 - El driver DRM real, el registro de `card0`/`renderD128`, el ioctl dispatch,
   la VMA de dispositivo y el mapping de framebuffer viven en `repos/services/src/drm/`;
-  `MockDrm` es el contrato probado en host de este crate.
+  master/auth y la uAPI viven en `repos/abi-linux/src/dispatch/io/drm/`
+  (`master.rs`); el servicio conserva como residual las rutas de nodo y el
+  formateo sysfs de conectores/DPMS. `MockDrm` es el contrato probado en host
+  de este crate y no tiene master/auth ni `MOCK_MAGIC`.
 - El driver virtio-gpu 2D vive en `kernel-drivers::virtio_gpu` y
   `repos/services/src/drm/virtio.rs`; en este crate el flip del mock es síncrono, sin
   eventos ni vsync (`WAIT_VBLANK` no espera).
@@ -55,15 +58,19 @@ de píxeles pertenecen a `repos/tests`/`xtask`.
   operativas siguen fuera.
 - El protocolo virtio-input está en `kernel-drivers::virtio_input` y la capa
   evdev real (`/dev/input/event0`, `read`/`poll`/`EVIOC*`, grab/reloj) más su
-  backend virtio-input/xHCI/PS-2 viven en `repos/services/src/input/`. En este crate no
-  hay semántica rel/abs, LEDs, timer de repeat ni capa evdev de ioctls; libinput
+  backend virtio-input/xHCI/PS-2 viven en `repos/services/src/input/`; el
+  módulo `services/src/input/evdev.rs` conserva el nombre interno/metadatos
+  neutrales de `evdev` y el keymap/routing de consola está en
+  `services/src/console/keymap.rs`. En este crate no hay keymap ASCII/terminal,
+  semántica rel/abs, LEDs, timer de repeat ni capa evdev de ioctls; libinput
   queda fuera.
 - Sin Wayland/wlroots ni protocolo propio.
 - Sin Mesa llvmpipe/EGL.
 - Compositor sin alpha, blend, blur, sombras, shaders, escalado ni rotación;
   sin cursor de puntero, arrastre ni redimensionado interactivo.
-- Sin plumbing de entrada dentro del compositor: el llamador lee evdev y
-  alimenta bytes/acciones; no hay foco automático ni repetición de teclas.
+- Sin plumbing de entrada dentro del compositor: el llamador lee evdev, usa el
+  keymap de consola de `services` y alimenta bytes/acciones; no hay foco
+  automático ni repetición de teclas.
 - Sin backend DRM ni page flip dentro del compositor; `copy_screen_to` prepara
   el dumb, pero la presentación pertenece a userland.
 - El damage se coalesce a 16 rectángulos; `TextGrid::render` redibuja todo el

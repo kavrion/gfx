@@ -7,13 +7,15 @@ descriptores y buffers del llamador.
 
 Estado (2026-12-29): F4.0 (texto), F4.1 M3 (DRM/KMS), F4.2 core (entrada) y
 F4.3 core (compositor) implementados y testeados en host; **59 tests unitarios
-+ 28 de integración = 87 tests**. La uAPI Linux (`DRM_IOCTL_*`, structs
++ 25 de integración = 84 tests**. La uAPI Linux (`DRM_IOCTL_*`, structs
 `drm_*`, `DRM_*`, `input_event` 24 B, `EVIOC*`, `EV_*`, codecs de eventos y
-conversiones) se movió a `repos/abi-linux/src/dispatch/io/{drm,input}/`; este
-crate conserva solo el modelo neutral (`DisplayMode`, `DisplayFormat`,
-`DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`, `DrmEvent`, `Capability`,
-`DrmError`, `EventType`, `InputEvent` sin layout Linux y códigos internos
-hardware). Crate puro, sin I/O ni aceleración.
+conversiones) y el master/auth DRM (`master.rs`) se movieron a
+`repos/abi-linux/src/dispatch/io/{drm,input}/`; este crate conserva solo el
+modelo neutral (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`,
+`PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmError`, `DrmDevice`,
+`MockDrm`, `EventType`, `InputEvent` sin layout Linux y códigos internos
+hardware). El keymap ASCII/terminal se movió a
+`repos/services/src/console/keymap.rs`. Crate puro, sin I/O ni aceleración.
 
 | Página | Contenido |
 |---|---|

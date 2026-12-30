@@ -124,8 +124,9 @@ crate:
 2. Crear el dumb buffer XRGB8888 (`CREATE_DUMB`), mapearlo (`MAP_DUMB` + mmap) y
    registrar el framebuffer (`ADDFB2`).
 3. Activar el modo con `SETCRTC`.
-4. En cada frame: leer evdev (`EventQueue`/`key_action`), alimentar los widgets,
-   marcar damage y llamar a `Compositor::render`.
+4. En cada frame: leer evdev (`EventQueue` y keymap/routing de consola en
+   `services`), alimentar los widgets, marcar damage y llamar a
+   `Compositor::render`.
 5. Copiar `screen()` al dumb con `copy_screen_to(dumb_pixels, pitch / 4)`;
    `pitch` viene de `dumb_pitch(width)` y el padding no se escribe.
 6. `PAGE_FLIP` síncrono (o `SETCRTC` si el backend no soporta flip). Los

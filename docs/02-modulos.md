@@ -12,8 +12,8 @@ Detalle canónico: [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-frameb
 | `fb_surface` | `FbSurface`: blitting de glifos, cursor y scroll de banda sobre `Framebuffer` |
 | `rect` | intersección/unión/contains |
 | `damage` | coalescencia de rectángulos sucios |
-| `drm` | modelo neutral DRM/KMS (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmError`), trait `DrmDevice` y `MockDrm` con scanout de dumb buffers; la uAPI/ioctls Linux viven en `abi-linux/src/dispatch/io/drm/` |
-| `input` | `InputEvent` neutral (sin layout Linux), `EventType` semántico, códigos internos hardware, modifiers, `EventQueue` de 256, keymap ASCII, `terminal_key`/`KeySequence` y acciones; la uAPI evdev (`input_event` 24 B, `EVIOC*`, `EV_*`) vive en `abi-linux/src/dispatch/io/input/` |
+| `drm` | modelo neutral DRM/KMS (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmError`), trait `DrmDevice` y `MockDrm` con scanout de dumb buffers (sin master/auth ni `MOCK_MAGIC`); la uAPI/ioctls Linux y `master.rs` viven en `abi-linux/src/dispatch/io/drm/` |
+| `input` | `InputEvent` neutral (sin layout Linux), `EventType` semántico, códigos internos hardware, modifiers y `EventQueue` de 256; sin keymap ASCII/terminal (vive en `services/src/console/keymap.rs`) ni UAPI evdev (vive en `abi-linux/src/dispatch/io/input/`) |
 | `compositor` | `Surface`, `Window` decorada y `Compositor` z-order con damage; `Terminal`, `Editor`, `Monitor` y `draw_text` |
 
 `drm` se organiza en `src/drm.rs` (trait y reexports), `src/drm/model/`

@@ -2,9 +2,9 @@
 //!
 //! This module defines the display objects (modes, connectors, CRTCs, planes,
 //! framebuffers, sync objects and events), the [`DrmDevice`] trait and the
-//! host-testable [`MockDrm`]. Linux ioctl numbers, `drm_*` uAPI structures and
-//! Linux-only constants live in the `abi-linux` personality; the ABI layer
-//! translates them into these typed calls.
+//! host-testable [`MockDrm`]. Personality-specific ioctl numbers and wire
+//! structures live in the ABI layer, which translates them into these typed
+//! calls.
 
 pub mod mock;
 pub mod model;
@@ -25,26 +25,6 @@ pub trait DrmDevice {
     /// Query one capability.
     fn get_cap(&self, _capability: Capability) -> Result<CapValue, DrmError> {
         Err(DrmError::NotSupported)
-    }
-
-    /// Acquire DRM master. Root/permission checks belong to the ABI layer.
-    fn set_master(&mut self) -> Result<(), DrmError> {
-        Ok(())
-    }
-
-    /// Drop DRM master.
-    fn drop_master(&mut self) -> Result<(), DrmError> {
-        Ok(())
-    }
-
-    /// Per-file auth magic.
-    fn get_magic(&self) -> u32 {
-        0
-    }
-
-    /// Authenticate another client with `magic`.
-    fn auth_magic(&mut self, _magic: u32) -> Result<(), DrmError> {
-        Ok(())
     }
 
     /// Dumb-buffer limits reported by resource enumeration.

@@ -4,30 +4,47 @@ use alloc::vec::Vec;
 
 use super::types::{DisplayFormat, KmsMode};
 
-/// Size of a display mode name including the trailing NUL.
-pub const DISPLAY_MODE_NAME_LEN: usize = 32;
-/// Maximum clips accepted in one dirty-framebuffer request.
-pub const MAX_DIRTY_CLIPS: u32 = 256;
+/// Capacity of a display mode name including the trailing NUL.
+pub const MODE_NAME_CAPACITY: usize = 32;
+/// Neutral service-side cap on clips accepted in one dirty-framebuffer update.
+///
+/// Personality-specific wire limits are enforced by the ABI layer.
+pub const MAX_DIRTY_CLIPS: u32 = 1024;
 
-/// Display mode type flags.
+/// Display mode type flags in semantic form.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ModeType(pub u32);
+pub struct ModeType {
+    pub preferred: bool,
+    pub driver: bool,
+}
 
 impl ModeType {
-    pub const EMPTY: Self = Self(0);
-    pub const PREFERRED: Self = Self(1 << 3);
-    pub const DRIVER: Self = Self(1 << 6);
+    pub const EMPTY: Self = Self {
+        preferred: false,
+        driver: false,
+    };
+    pub const PREFERRED: Self = Self {
+        preferred: true,
+        driver: false,
+    };
+    pub const DRIVER: Self = Self {
+        preferred: false,
+        driver: true,
+    };
 
-    pub const fn raw(self) -> u32 {
-        self.0
+    pub const fn is_empty(self) -> bool {
+        !self.preferred && !self.driver
     }
 
     pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
+        Self {
+            preferred: self.preferred || other.preferred,
+            driver: self.driver || other.driver,
+        }
     }
 
     pub const fn contains(self, other: Self) -> bool {
-        (self.0 & other.0) == other.0
+        (!other.preferred || self.preferred) && (!other.driver || self.driver)
     }
 }
 
@@ -49,7 +66,7 @@ pub struct DisplayMode {
     pub vrefresh: u32,
     pub flags: u32,
     pub mode_type: ModeType,
-    pub name: [u8; DISPLAY_MODE_NAME_LEN],
+    pub name: [u8; MODE_NAME_CAPACITY],
 }
 
 impl DisplayMode {
@@ -91,7 +108,7 @@ impl DisplayMode {
             .name
             .iter()
             .position(|byte| *byte == 0)
-            .unwrap_or(DISPLAY_MODE_NAME_LEN);
+            .unwrap_or(MODE_NAME_CAPACITY);
         &self.name[..end]
     }
 }
@@ -114,10 +131,10 @@ impl From<KmsMode> for DisplayMode {
 }
 
 const fn write_decimal(
-    mut buf: [u8; DISPLAY_MODE_NAME_LEN],
+    mut buf: [u8; MODE_NAME_CAPACITY],
     mut pos: usize,
     mut value: u32,
-) -> ([u8; DISPLAY_MODE_NAME_LEN], usize) {
+) -> ([u8; MODE_NAME_CAPACITY], usize) {
     if value == 0 {
         buf[pos] = b'0';
         return (buf, pos + 1);
@@ -137,8 +154,8 @@ const fn write_decimal(
     (buf, pos)
 }
 
-const fn mode_name(width: u32, height: u32) -> [u8; DISPLAY_MODE_NAME_LEN] {
-    let (mut buf, pos) = write_decimal([0u8; DISPLAY_MODE_NAME_LEN], 0, width);
+const fn mode_name(width: u32, height: u32) -> [u8; MODE_NAME_CAPACITY] {
+    let (mut buf, pos) = write_decimal([0u8; MODE_NAME_CAPACITY], 0, width);
     buf[pos] = b'x';
     let (buf, _) = write_decimal(buf, pos + 1, height);
     buf
@@ -150,12 +167,12 @@ pub struct PageFlipFlags(pub u32);
 
 impl PageFlipFlags {
     pub const EMPTY: Self = Self(0);
-    pub const EVENT: Self = Self(0x01);
-    pub const ASYNC: Self = Self(0x02);
-    pub const TARGET_ABSOLUTE: Self = Self(0x04);
-    pub const TARGET_RELATIVE: Self = Self(0x08);
-    pub const TARGET: Self = Self(0x0c);
-    pub const ALL: Self = Self(0x0f);
+    pub const EVENT: Self = Self(1 << 8);
+    pub const ASYNC: Self = Self(1 << 9);
+    pub const TARGET_ABSOLUTE: Self = Self(1 << 10);
+    pub const TARGET_RELATIVE: Self = Self(1 << 11);
+    pub const TARGET: Self = Self(Self::TARGET_ABSOLUTE.0 | Self::TARGET_RELATIVE.0);
+    pub const ALL: Self = Self(Self::EVENT.0 | Self::ASYNC.0 | Self::TARGET.0);
 
     pub const fn raw(self) -> u32 {
         self.0
@@ -263,9 +280,9 @@ pub struct DirtyFlags(pub u32);
 
 impl DirtyFlags {
     pub const EMPTY: Self = Self(0);
-    pub const ANNOTATE_COPY: Self = Self(0x01);
-    pub const ANNOTATE_FILL: Self = Self(0x02);
-    pub const ALL: Self = Self(0x03);
+    pub const ANNOTATE_COPY: Self = Self(1 << 8);
+    pub const ANNOTATE_FILL: Self = Self(1 << 9);
+    pub const ALL: Self = Self(Self::ANNOTATE_COPY.0 | Self::ANNOTATE_FILL.0);
 
     pub const fn raw(self) -> u32 {
         self.0
@@ -273,6 +290,10 @@ impl DirtyFlags {
 
     pub const fn contains(self, other: Self) -> bool {
         (self.0 & other.0) == other.0
+    }
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
 }
 
@@ -306,4 +327,57 @@ pub enum DrmEvent {
         time_ns: i64,
         sequence: u64,
     },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mode_type_is_semantic() {
+        assert!(ModeType::EMPTY.is_empty());
+        assert_eq!(
+            ModeType::EMPTY.union(ModeType::PREFERRED),
+            ModeType::PREFERRED
+        );
+        let both = ModeType::PREFERRED.union(ModeType::DRIVER);
+        assert!(both.preferred && both.driver);
+        assert!(both.contains(ModeType::PREFERRED));
+        assert!(both.contains(ModeType::DRIVER));
+        assert!(!ModeType::PREFERRED.contains(ModeType::DRIVER));
+        let mode = DisplayMode::new(800, 600, 60);
+        assert_eq!(mode.mode_type, both);
+        assert_eq!(mode.name_bytes(), b"800x600");
+    }
+
+    #[test]
+    fn flag_sets_use_neutral_nonzero_bits() {
+        let flip = [
+            PageFlipFlags::EVENT,
+            PageFlipFlags::ASYNC,
+            PageFlipFlags::TARGET_ABSOLUTE,
+            PageFlipFlags::TARGET_RELATIVE,
+        ];
+        for flag in flip {
+            assert!(flag.raw() >= 1 << 8);
+            assert_eq!(flag.raw().count_ones(), 1);
+            assert!(PageFlipFlags::ALL.contains(flag));
+        }
+        assert_eq!(
+            PageFlipFlags::TARGET,
+            PageFlipFlags::TARGET_ABSOLUTE.union(PageFlipFlags::TARGET_RELATIVE)
+        );
+        assert!(PageFlipFlags::EMPTY.is_empty());
+        assert!(!PageFlipFlags::EVENT.is_empty());
+
+        let dirty = [DirtyFlags::ANNOTATE_COPY, DirtyFlags::ANNOTATE_FILL];
+        for flag in dirty {
+            assert!(flag.raw() >= 1 << 8);
+            assert!(DirtyFlags::ALL.contains(flag));
+        }
+        assert_eq!(
+            DirtyFlags::ALL,
+            DirtyFlags::ANNOTATE_COPY.union(DirtyFlags::ANNOTATE_FILL)
+        );
+    }
 }

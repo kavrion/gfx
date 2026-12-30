@@ -61,7 +61,6 @@ pub struct MockDrm {
     max_total_bytes: u64,
     page_flip_fence: u64,
     vblank_sequence: u64,
-    master: bool,
 }
 
 impl Default for MockDrm {
@@ -89,7 +88,6 @@ impl MockDrm {
             max_total_bytes,
             page_flip_fence: 0,
             vblank_sequence: 0,
-            master: false,
         }
     }
 
@@ -116,11 +114,6 @@ impl MockDrm {
     /// Vblank sequence counter (one tick per successful flip in the mock).
     pub const fn vblank_sequence(&self) -> u64 {
         self.vblank_sequence
-    }
-
-    /// Whether `SET_MASTER` has been called without a matching drop.
-    pub const fn is_master(&self) -> bool {
-        self.master
     }
 
     /// Live dumb-buffer count.
@@ -160,9 +153,9 @@ impl MockDrm {
 
     /// Host-only `munmap` model: drops one mapping reference.
     ///
-    /// The Linux uAPI has no unmap ioctl; userland calls `munmap` and the
-    /// kernel VMA layer drops the device reference. This helper mirrors that
-    /// state so tests can cover the map/unmap lifecycle.
+    /// There is no unmap ioctl; userland calls `munmap` and the kernel VMA
+    /// layer drops the device reference. This helper mirrors that state so
+    /// tests can cover the map/unmap lifecycle.
     pub fn unmap_dumb(&mut self, handle: u32) -> Result<(), DrmError> {
         let index = self.find_dumb_index(handle).ok_or(DrmError::NotFound)?;
         let dumb = &mut self.dumbs[index];

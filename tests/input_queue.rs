@@ -1,8 +1,8 @@
-//! Host tests for the bounded evdev queue and US keymap.
+//! Host tests for the bounded neutral input event queue.
 
 use kernel_gfx::input::{
-    EVENT_QUEUE_CAPACITY, EventQueue, EventRecord, EventType, InputEvent, KeyAction, Modifiers,
-    PushOutcome, ascii, key, key_action, key_state, modifier_for_key, syn, terminal_key,
+    EVENT_QUEUE_CAPACITY, EventQueue, EventRecord, EventType, InputEvent, Modifiers, PushOutcome,
+    button, key, key_state, modifier_for_key, syn,
 };
 
 fn key_event(code: u16, value: i32) -> InputEvent {
@@ -151,109 +151,10 @@ fn modifiers_track_press_release_and_caps() {
 }
 
 #[test]
-fn ascii_keymap_covers_text_and_controls() {
-    assert_eq!(ascii(key::A, Modifiers::NONE), Some(b'a'));
-    assert_eq!(ascii(key::A, Modifiers::SHIFT), Some(b'A'));
-    assert_eq!(ascii(key::A, Modifiers::CAPS), Some(b'A'));
-    assert_eq!(
-        ascii(key::A, Modifiers::SHIFT | Modifiers::CAPS),
-        Some(b'a')
-    );
-    assert_eq!(ascii(key::Z, Modifiers::NONE), Some(b'z'));
-    assert_eq!(ascii(key::M, Modifiers::SHIFT), Some(b'M'));
-
-    assert_eq!(ascii(key::DIGIT_1, Modifiers::NONE), Some(b'1'));
-    assert_eq!(ascii(key::DIGIT_0, Modifiers::NONE), Some(b'0'));
-    assert_eq!(ascii(key::DIGIT_9, Modifiers::NONE), Some(b'9'));
-    assert_eq!(ascii(key::DIGIT_1, Modifiers::SHIFT), Some(b'!'));
-    assert_eq!(ascii(8, Modifiers::SHIFT), Some(b'&'));
-
-    assert_eq!(ascii(key::ENTER, Modifiers::NONE), Some(b'\r'));
-    assert_eq!(ascii(key::KP_ENTER, Modifiers::NONE), Some(b'\r'));
-    assert_eq!(ascii(key::BACKSPACE, Modifiers::NONE), Some(0x7f));
-    assert_eq!(ascii(key::LEFT_BRACKET, Modifiers::NONE), Some(b'['));
-    assert_eq!(ascii(key::LEFT_BRACKET, Modifiers::SHIFT), Some(b'{'));
-    assert_eq!(ascii(key::SEMICOLON, Modifiers::SHIFT), Some(b':'));
-    assert_eq!(ascii(key::APOSTROPHE, Modifiers::SHIFT), Some(b'"'));
-    assert_eq!(ascii(key::GRAVE, Modifiers::SHIFT), Some(b'~'));
-    assert_eq!(ascii(key::KP_7, Modifiers::NONE), Some(b'7'));
-    assert_eq!(ascii(key::KP_PLUS, Modifiers::NONE), Some(b'+'));
-    assert_eq!(ascii(key::SPACE, Modifiers::NONE), Some(b' '));
-    assert_eq!(ascii(key::TAB, Modifiers::NONE), Some(b'\t'));
-    assert_eq!(ascii(key::ESC, Modifiers::NONE), Some(0x1b));
-    assert_eq!(ascii(key::MINUS, Modifiers::SHIFT), Some(b'_'));
-    assert_eq!(ascii(key::UP, Modifiers::NONE), None);
-    assert_eq!(ascii(key::F1, Modifiers::NONE), None);
-}
-
-#[test]
-fn terminal_key_emits_sequences_and_control_bytes() {
-    let bytes = |code, modifiers| terminal_key(code, modifiers).map(|seq| seq.as_bytes().to_vec());
-    assert_eq!(bytes(key::A, Modifiers::NONE), Some(vec![b'a']));
-    assert_eq!(bytes(key::ENTER, Modifiers::NONE), Some(vec![b'\r']));
-    assert_eq!(bytes(key::KP_ENTER, Modifiers::NONE), Some(vec![b'\r']));
-    assert_eq!(bytes(key::BACKSPACE, Modifiers::NONE), Some(vec![0x7f]));
-    assert_eq!(bytes(key::UP, Modifiers::NONE), Some(b"\x1b[A".to_vec()));
-    assert_eq!(bytes(key::DOWN, Modifiers::NONE), Some(b"\x1b[B".to_vec()));
-    assert_eq!(bytes(key::RIGHT, Modifiers::NONE), Some(b"\x1b[C".to_vec()));
-    assert_eq!(bytes(key::LEFT, Modifiers::NONE), Some(b"\x1b[D".to_vec()));
-    assert_eq!(bytes(key::HOME, Modifiers::NONE), Some(b"\x1b[H".to_vec()));
-    assert_eq!(bytes(key::END, Modifiers::NONE), Some(b"\x1b[F".to_vec()));
-    assert_eq!(
-        bytes(key::PAGE_UP, Modifiers::NONE),
-        Some(b"\x1b[5~".to_vec())
-    );
-    assert_eq!(
-        bytes(key::PAGE_DOWN, Modifiers::NONE),
-        Some(b"\x1b[6~".to_vec())
-    );
-    assert_eq!(
-        bytes(key::INSERT, Modifiers::NONE),
-        Some(b"\x1b[2~".to_vec())
-    );
-    assert_eq!(
-        bytes(key::DELETE, Modifiers::NONE),
-        Some(b"\x1b[3~".to_vec())
-    );
-    assert_eq!(bytes(key::TAB, Modifiers::SHIFT), Some(b"\x1b[Z".to_vec()));
-    assert_eq!(bytes(key::F1, Modifiers::NONE), Some(b"\x1bOP".to_vec()));
-    assert_eq!(bytes(key::F5, Modifiers::NONE), Some(b"\x1b[15~".to_vec()));
-    assert_eq!(bytes(key::C, Modifiers::CTRL), Some(vec![0x03]));
-    assert_eq!(bytes(key::Z, Modifiers::CTRL), Some(vec![0x1a]));
-    assert_eq!(bytes(key::SPACE, Modifiers::CTRL), Some(vec![0x00]));
-    assert_eq!(bytes(key::LEFT_BRACKET, Modifiers::CTRL), Some(vec![0x1b]));
-    assert_eq!(
-        bytes(key::A, Modifiers::CTRL | Modifiers::SHIFT),
-        Some(vec![0x01])
-    );
-}
-
-#[test]
-fn key_action_maps_arrows_and_editing() {
-    assert_eq!(
-        key_action(key::LEFT, Modifiers::NONE),
-        Some(KeyAction::Left)
-    );
-    assert_eq!(
-        key_action(key::RIGHT, Modifiers::NONE),
-        Some(KeyAction::Right)
-    );
-    assert_eq!(key_action(key::UP, Modifiers::NONE), Some(KeyAction::Up));
-    assert_eq!(
-        key_action(key::DOWN, Modifiers::NONE),
-        Some(KeyAction::Down)
-    );
-    assert_eq!(
-        key_action(key::HOME, Modifiers::NONE),
-        Some(KeyAction::Home)
-    );
-    assert_eq!(
-        key_action(key::DELETE, Modifiers::NONE),
-        Some(KeyAction::Delete)
-    );
-    assert_eq!(
-        key_action(key::A, Modifiers::SHIFT),
-        Some(KeyAction::Ascii(b'A'))
-    );
-    assert_eq!(key_action(key::F2, Modifiers::NONE), None);
+fn hardware_code_space_remains_stable_for_protocol_translation() {
+    assert_eq!(key::A, 30);
+    assert_eq!(key::KEYBOARD_LAST, 0x7f);
+    assert_eq!(button::BASE, 0x100);
+    assert_eq!(button::LEFT, 0x110);
+    assert_eq!(button::TOUCH, 0x14a);
 }

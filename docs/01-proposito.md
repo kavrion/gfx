@@ -2,9 +2,10 @@
 
 Detalle canónico: [`tecnica/01-modelo-framebuffer.md`](tecnica/01-modelo-framebuffer.md) §1-§2.
 
-Gráficos de kernel: framebuffer GOP, uAPI DRM/KMS mínima, entrada evdev,
-compositor software y renderizador de texto puro para la consola de
-framebuffer. Sin aceleración real en v1 y sin acceso a hardware: opera sobre
+Gráficos de kernel: framebuffer GOP, modelo neutral DRM/KMS (la uAPI Linux
+vive en `abi-linux`), entrada neutral (evdev en `abi-linux` y keymap en
+`services`), compositor software y renderizador de texto puro para la consola
+de framebuffer. Sin aceleración real en v1 y sin acceso a hardware: opera sobre
 descriptores y buffers del llamador.
 
 ## Propósito

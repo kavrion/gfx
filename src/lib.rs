@@ -27,8 +27,8 @@ pub use font::{GLYPH_COUNT, GLYPH_HEIGHT, GLYPH_WIDTH};
 pub use framebuffer::{Framebuffer, GfxError, PixelFormat};
 pub use input::key;
 pub use input::{
-    EVENT_QUEUE_CAPACITY, EventQueue, EventRecord, EventType, InputEvent, KeyAction, Modifiers,
-    PushOutcome, ReadOutcome, ascii, key_action, modifier_for_key,
+    EVENT_QUEUE_CAPACITY, EventQueue, EventRecord, EventType, InputEvent, Modifiers, PushOutcome,
+    ReadOutcome, modifier_for_key,
 };
 pub use input::{key_state, syn};
 pub use rect::Rect;

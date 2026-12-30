@@ -2,7 +2,9 @@
 
 > **Actualización 2026-12-29:** `kernel-gfx::input` expone el modelo neutral
 > (`EventType` semántico, `InputEvent` sin layout Linux, códigos internos
-> hardware, `EventQueue`, `Modifiers`, keymap/terminal); la uAPI evdev Linux
+> hardware, `EventQueue` y `Modifiers`); el keymap ASCII/terminal (`ascii`,
+> `terminal_key`, `key_action`, `KeySequence`) se movió a
+> `repos/services/src/console/keymap.rs` y la uAPI evdev Linux
 > (`struct input_event` de 24 B, `EVIOC*`, `EV_*`, `SYN_*`, `KEY_*`, codecs y
 > conversiones) vive en `repos/abi-linux/src/dispatch/io/input/`. El servicio
 > neutral (`InputDeviceOps`/`InputEventCodec`/`InputIoctlHook`) está en
@@ -55,14 +57,17 @@ Semántica:
   `PRESS` y se liberan con `RELEASE`; Caps Lock conmuta con `PRESS`; `REPEAT`
   no cambia el estado.
 
-## 7.3 Keymap ASCII
+## 7.3 Keymap de consola (fuera de kernel-gfx)
 
-`ascii(code, modifiers)` mapea un teclado US a un byte: letras con
-Shift/Caps, dígitos y sus símbolos con Shift, `- = \ , . /`, espacio, Enter
-(`\n`), Backspace (`0x08`), Tab (`\t`) y Escape (`0x1b`). `key_action` añade
-`Left`/`Right`/`Up`/`Down`, `Home`/`End`, `PageUp`/`PageDown`,
-`Insert`/`Delete` y envuelve `ascii` en `KeyAction::Ascii`. Ctrl/Alt no se
-consumen aquí: el shell decide atajos.
+`ascii`, `terminal_key`, `key_action` y `KeySequence` se movieron a
+`repos/services/src/console/keymap.rs`; `kernel-gfx::input` ya no exporta esas
+funciones ni tablas US. En `services`, `ascii(code, modifiers)` mapea un teclado
+US a un byte (letras con Shift/Caps, dígitos y símbolos con Shift, espacio,
+CR para Enter/Enter numérico, DEL para Backspace, Tab y Escape), `terminal_key`
+emite secuencias xterm para flechas/edición/F1-F12 y bytes de control con Ctrl,
+y `key_action` traduce acciones de shell. `services/src/input/evdev.rs` conecta
+el evento neutral con ese keymap para la consola; Ctrl/Alt no se consumen aquí:
+el shell decide atajos.
 
 ## 7.4 Límites
 
@@ -73,7 +78,9 @@ consumen aquí: el shell decide atajos.
   feature `VIRTIO_INPUT_F_REPEAT` se negoció; el timer, si existe, es del
   kernel/userland.
 - No hay capa evdev (`file_operations`, `unlocked_ioctl`, `poll_wait`,
-  `copy_to_user`): este crate solo define la cola y el keymap.
+  `copy_to_user`): este crate solo define eventos, códigos hardware, modifiers y
+  la cola; el keymap/routing de consola está en
+  `services/src/console/keymap.rs`/`services/src/input/evdev.rs`.
 
 ## 7.5 Glue exacto en el kernel
 
@@ -94,7 +101,8 @@ El backend real vive fuera de `kernel-gfx`; el contrato mínimo es:
    `EventSink`; el adaptador del kernel envuelve esta `EventQueue` en un newtype
    (las reglas de orphan impiden implementar el trait foráneo directamente),
    llama a `set_who` con el índice del dispositivo y a `set_now` con el reloj
-   del kernel, y hace `push` de cada evento decodificado.
+   del kernel, y hace `push` de cada evento decodificado. El routing a consola
+   usa el keymap de `services/src/console/keymap.rs`.
 
 virtio-input y USB HID producen estos eventos; el backend real no está en este
 crate y libinput es userland. El protocolo virtio-input, la negociación y el

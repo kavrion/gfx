@@ -4,12 +4,15 @@ Detalle canónico: [`tecnica/02-drm-kms-uapi.md`](tecnica/02-drm-kms-uapi.md) §
 
 > **Actualización 2026-12-29:** la uAPI Linux DRM/KMS (números `_IOC`
 > `DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, codecs
-> y conversiones) se movió a `repos/abi-linux/src/dispatch/io/drm/`. Este crate
-> (`kernel-gfx`, 87 tests = 59 unit + 28 integración) conserva el modelo
-> neutral (`DisplayMode`, `DisplayFormat`, `DumbBuffer`, `PlaneRequest`,
-> `PageFlip`, `BlobData`, `DrmEvent`, `Capability`, `DrmDevice`, `MockDrm`,
-> `DrmError` sin errno). Las menciones a la uAPI de este documento describen el
-> contrato que implementa `abi-linux` sobre el modelo neutral.
+> y conversiones) y el master/auth (`master.rs`) se movieron a
+> `repos/abi-linux/src/dispatch/io/drm/`. Este crate (`kernel-gfx`, 84 tests =
+> 59 unit + 25 integración) conserva el modelo neutral (`DisplayMode`,
+> `DisplayFormat`, `DumbBuffer`, `PlaneRequest`, `PageFlip`, `BlobData`,
+> `DrmEvent`, `Capability`, `DrmDevice`, `MockDrm`, `DrmError` sin errno).
+> `DrmDevice`/`MockDrm` no tienen métodos de master/auth ni `MOCK_MAGIC`; los
+> números de nodo son configurables desde `abi-linux` y las menciones a la uAPI
+> de este documento describen el contrato que implementa `abi-linux` sobre el
+> modelo neutral.
 
 La uAPI se define para x86_64 Linux: números `_IOC` con dirección, tipo `'d'`,
 número y tamaño, más structs `repr(C)` con tests de `size_of`/`offset_of!`.
@@ -18,7 +21,7 @@ neutral los dereferencian.
 
 | Grupo | ioctls | Estado |
 |---|---|---|
-| Identidad | `VERSION`, `GET_CAP`, `GET_MAGIC`, `AUTH_MAGIC`, `SET_MASTER`, `DROP_MASTER` | Implementado; master es no-op root-only |
+| Identidad | `VERSION`, `GET_CAP`, `GET_MAGIC`, `AUTH_MAGIC`, `SET_MASTER`, `DROP_MASTER` | Implementado en `abi-linux`; master/auth en `dispatch/io/drm/master.rs` (propiedad por backend/archivo, inicio del primer opener primario, render nodes nunca master, revocación por VT hook); no en `kernel-gfx` |
 | Recursos | `MODE_GETRESOURCES`, `MODE_GETCRTC`, `MODE_GETENCODER`, `MODE_GETCONNECTOR` | Implementado con arrays de dos llamadas |
 | Framebuffers | `MODE_GETFB`, `MODE_ADDFB`, `MODE_GETFB2`, `MODE_ADDFB2`, `MODE_RMFB`, `MODE_CLOSEFB` | Solo XRGB8888/ARGB8888 de 32 bpp |
 | Dumb | `MODE_CREATE_DUMB`, `MODE_MAP_DUMB`, `MODE_DESTROY_DUMB` | Pitch alineado a 64; 4096x4096 máximo |
@@ -45,7 +48,8 @@ Los errores tipados `DrmError` se corresponden con errno: `EINVAL` (22),
 `MockDrm` mantiene una tabla de handles, una tabla de framebuffers, el estado de
 scanout, un contador `page_flip_fence`, una secuencia de vblank y un modo
 1024x768@60 con un CRTC, un encoder y un connector virtual. Expone helpers de
-host (`dumb_bytes`, `map_count`, `unmap_dumb`) que no forman parte de la uAPI.
+host (`dumb_bytes`, `map_count`, `unmap_dumb`) que no forman parte de la uAPI y
+no implementa master/auth ni `is_master`/`MOCK_MAGIC`.
 
 ## Rutas libdrm habilitadas
 
@@ -83,15 +87,19 @@ bucle de page flip con evento usa los eventos vblank del kernel.
 ## Integración actual con `/dev/dri/card0` y `renderD128`
 
 El crate es puro; el glue implementado vive en `repos/services/src/drm/` (con
-hooks `DrmIoctlHook`/`DrmEventCodec`), la uAPI en
-`abi-linux/src/dispatch/io/drm/` y el driver
-virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `repos/services/src/drm/virtio.rs`
-(`repos/services/src/virtio_gpu.rs`):
+hooks neutrales `DrmIoctlHook`/`DrmEventCodec`, lifecycle/VT y números de nodo
+configurables), la uAPI y master/auth en `abi-linux/src/dispatch/io/drm/`
+(`master.rs`) y el driver virtio-gpu 2D en `kernel-drivers::virtio_gpu` +
+`repos/services/src/drm/virtio.rs` (`repos/services/src/virtio_gpu.rs`).
+`abi-linux/src/dispatch/io.rs::install_device_policy()` instala los números
+Linux `226/0/128` (el servicio parte de números neutrales `0:0`):
 
-1. Registra `226:0` (`/dev/dri/card0`, master solo root) y el render node
-   `renderD128` (no master, operaciones GEM/dumb sin KMS) con permisos en
-   `repos/services/src/drm/`. El backend es memoria/virtio-gpu y mantiene
-   fallback simpledrm GOP cuando no hay virtio-gpu.
+1. Registra `card0` y el render node `renderD128` con los números configurados
+   (`226:0` y `226:128` en Linux) y permisos en `repos/services/src/drm/`;
+   `master.rs` aplica semántica master/auth (el primer opener primario puede
+   ser master; el render node nunca; `open`/`close` y VT-switch llegan por
+   hooks neutrales). El backend es memoria/virtio-gpu y mantiene fallback
+   simpledrm GOP cuando no hay virtio-gpu.
 2. Despacha ioctls en `abi-linux/src/dispatch/io/drm/` comprobando los
    números uAPI y traduciendo al modelo neutral `DrmDevice`/`DrmIoctlHook`; un
    request desconocido o no soportado se responde con `DrmError::NotSupported`
@@ -109,8 +117,9 @@ virtio-gpu 2D en `kernel-drivers::virtio_gpu` + `repos/services/src/drm/virtio.r
 6. Actualiza el scanout en `SETCRTC`/`PAGE_FLIP`, emite eventos vblank
    (`drm_event_vblank`) y expone `CRTC_GET_SEQUENCE`; el flip del mock sigue
    siendo síncrono.
-7. Aplica la comprobación de root/`CAP_SYS_ADMIN` para `SET_MASTER` antes de
-   llamar al dispositivo y separa permisos de card0 y renderD128.
+7. Aplica la comprobación de root/`CAP_SYS_ADMIN` para `SET_MASTER` en
+   `abi-linux` (`master.rs`/dispatcher) y separa permisos de card0 y
+   renderD128.
 8. Mantiene el fallback: si no hay virtio-gpu ni GOP disponible, no se publica
    `card0` y la consola de arranque sigue siendo la salida.
 

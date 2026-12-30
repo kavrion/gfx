@@ -2,32 +2,40 @@
 
 > **Actualización 2026-12-29:** la uAPI Linux de este documento
 > (`DRM_IOCTL_*`, structs `drm_*`, `DRM_FORMAT/MODE/CAP/EVENT/SYNCOBJ`, `_IOC`,
-> codecs y conversiones) se movió a `repos/abi-linux/src/dispatch/io/drm/`.
-> `kernel-gfx` (59 unit + 28 integración = 87 tests) conserva el modelo neutral
-> `drm::{DisplayMode, DisplayFormat, DumbBuffer, PlaneRequest, PageFlip,
-> BlobData, DrmEvent, Capability, DrmDevice, MockDrm, DrmError}`. Las
-> referencias a `src/drm/{ioctl,uapi}.rs` describen el contrato trasladado a
-> `abi-linux`.
+> codecs y conversiones) y el master/auth (`master.rs`) se movió a
+> `repos/abi-linux/src/dispatch/io/drm/`. `kernel-gfx` (59 unit + 25 integración
+> = 84 tests) conserva el modelo neutral `drm::{DisplayMode, DisplayFormat,
+> DumbBuffer, PlaneRequest, PageFlip, BlobData, DrmEvent, Capability, DrmDevice,
+> MockDrm, DrmError}`. `DrmDevice`/`MockDrm` no tienen master/auth ni
+> `MOCK_MAGIC`; el servicio DRM expone lifecycle/VT hooks y números de nodo
+> configurables (neutro `0:0`; `abi-linux/src/dispatch/io.rs::install_device_policy()`
+> instala `226/0/128`). Las referencias a `src/drm/{ioctl,uapi}.rs` describen el
+> contrato trasladado a `abi-linux`.
 
 Parte de la [documentación técnica](../tecnica.md) de kernel-gfx.
 
 ## 6.1 Alcance y ubicación
 
-La uAPI se implementa para x86_64 Linux en `src/drm/`:
+La uAPI trasladada se implementa para x86_64 Linux en
+`repos/abi-linux/src/dispatch/io/drm/`:
 
-- `ioctl.rs`: codificación `_IOC` (dirección, tipo `'d'`, número y tamaño) y
-  números de request (incluidos GET_UNIQUE/SET_UNIQUE, GEM_CLOSE/FLINK/OPEN,
-  PRIME, client caps/name, DIRTYFB, planos, propiedades/blobs, OBJ_*, ATOMIC,
-  GETFB2 y los no soportados SYNCOBJ_CREATE/leases) con `SUPPORTED_IOCTLS`.
-- `uapi.rs`: structs `repr(C)` con el mismo orden, padding y tamaño que
-  `include/uapi/drm/drm.h` y `drm_mode.h`; `uapi/extended.rs` añade
+- `ioctl_numbers.rs`: codificación `_IOC` (dirección, tipo `'d'`, número y
+  tamaño) y números de request (incluidos GET_UNIQUE/SET_UNIQUE,
+  GEM_CLOSE/FLINK/OPEN, PRIME, client caps/name, DIRTYFB, planos,
+  propiedades/blobs, OBJ_*, ATOMIC, GETFB2 y los no soportados
+  SYNCOBJ_CREATE/leases) con `SUPPORTED_IOCTLS`.
+- `uapi.rs` y submódulos: structs `repr(C)` con el mismo orden, padding y
+  tamaño que `include/uapi/drm/drm.h` y `drm_mode.h`; la uAPI extendida añade
   `DrmModeAtomic`, `DrmModeGetPlane`/`SetPlane`, `DrmModeGetProperty`/blobs,
   `DrmSetClientName`, `DrmPrimeHandle`, `DrmModeFbDirtyCmd` y
   `DrmEvent`/`DrmEventVblank` con sus constantes de flags/objetos/eventos.
-- `mock.rs` + `mock/device.rs`: `MockDrm`, estado del dispositivo e
-  implementación de `DrmDevice`.
-- `drm.rs`: errores (`AccessDenied`, `OperationNotSupported` incluidos),
-  versión del driver, límites, tipos de alto nivel y trait.
+- `master.rs`: propiedad master/auth por `(backend_key, file_id)`, `GET_MAGIC`
+  (`AUTH_MAGIC`), `AUTH_MAGIC`, `SET_MASTER`/`DROP_MASTER`, revocación por
+  VT-switch y permisos de render node. Reemplaza el antiguo master/auth del
+  mock de gfx (sin `MOCK_MAGIC`).
+- `src/drm.rs` + `src/drm/mock.rs`/`mock/device.rs` en `kernel-gfx`: errores
+  (`AccessDenied`/`OperationNotSupported` incluidos), versión del driver,
+  límites, tipos de alto nivel, trait `DrmDevice` y `MockDrm` neutral.
 
 Los punteros de usuario son `u64`; este crate no los dereferencia. El
 `copy_from_user`/`copy_to_user`, el registro del char device y la VMA viven en
@@ -116,17 +124,25 @@ presupuesto en tests para provocar `ENOSPC` sin reservar 64 MiB.
 
 Helpers de host, fuera de la uAPI: `dumb_bytes`/`dumb_bytes_mut`, `map_count`,
 `unmap_dumb` (modelo de `munmap`), `scanout`, `page_flip_fence`,
-`vblank_sequence`, `is_master`, `dumb_count`, `fb_count` y `max_total_bytes`.
+`vblank_sequence`, `dumb_count`, `fb_count` y `max_total_bytes`. No existen
+`is_master`, `acquire_master`, `release_master`, `auth_magic`, `get_magic` ni
+`MOCK_MAGIC` en `DrmDevice`/`MockDrm`; master/auth vive en
+`abi-linux/src/dispatch/io/drm/master.rs`.
 
 Errores: `DrmError` es `repr(i32)` y expone `errno()`: `ENOENT`, `ENOMEM`,
 `EBUSY`, `EINVAL`, `ENOTTY`, `ENOSPC`, `EACCES` y `EOPNOTSUPP`.
 
 ## 6.5 Integración con `/dev/dri/card0`
 
-El servicio implementado en `repos/services/src/drm/` y la uAPI de `abi-linux` registran `226:0`
-(`/dev/dri/card0`, master solo root) y `renderD128` (no master), valida
-`is_supported(request)`, copia el struct completo, llama al `DrmDevice`, copia
-la respuesta y devuelve `errno`. `GETRESOURCES` y `GETCONNECTOR` usan el patrón
+El servicio implementado en `repos/services/src/drm/` y la uAPI de `abi-linux`
+registran los nodos con números configurables (`abi-linux/src/dispatch/io.rs::install_device_policy()`
+instala `226:0` para card0 y `226:128` para renderD128; el servicio parte de
+`0:0`), validan `is_supported(request)`, copian el struct completo, llaman al
+`DrmDevice`, copian la respuesta y devuelven `errno`. Master/auth se resuelve en
+`abi-linux/src/dispatch/io/drm/master.rs` mediante hooks de ciclo open/close y
+VT-switch de `services/src/drm/`; el render node nunca es master. El servicio
+conserva como residual las rutas de nodo `dri/card0`/`dri/renderD128` y el
+formateo sysfs de conectores/DPMS. `GETRESOURCES` y `GETCONNECTOR` usan el patrón
 de dos llamadas. `MAP_DUMB` devuelve un offset que la capa VMA de
 `repos/services/src/drm/` traduce a una `MAP_SHARED` RW y NX sobre el buffer DMA del
 kernel; en x86/QEMU la coherencia es de hardware y los hooks de sync son no-op.

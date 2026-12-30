@@ -398,8 +398,8 @@ fn connector_reports_mode_and_encoder() {
 }
 
 #[test]
-fn version_caps_master_and_auth() {
-    let mut drm = MockDrm::new();
+fn version_caps_and_limits() {
+    let drm = MockDrm::new();
     let version = drm.version();
     assert_eq!(version, DriverVersion::KAVRION);
     assert_eq!(version.name, "kavrion");
@@ -421,14 +421,6 @@ fn version_caps_master_and_auth() {
     );
     assert_eq!(drm.dumb_limits().max_width, MAX_DUMB_WIDTH);
     assert_eq!(drm.dumb_limits().pitch_alignment, DUMB_PITCH_ALIGN);
-
-    assert!(!drm.is_master());
-    drm.set_master().unwrap();
-    assert!(drm.is_master());
-    drm.drop_master().unwrap();
-    assert!(!drm.is_master());
-    assert_eq!(drm.get_magic(), MOCK_MAGIC);
-    drm.auth_magic(MOCK_MAGIC).unwrap();
 }
 
 #[test]
